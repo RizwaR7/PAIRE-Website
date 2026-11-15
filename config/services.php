@@ -35,4 +35,18 @@ return [
         ],
     ],
 
+    'fastapi' => [
+        'url'               => env('FASTAPI_URL', 'http://127.0.0.1:5000'),
+        'jwt_secret'        => env('JWT_SECRET'),
+        'jwt_algorithm'     => env('JWT_ALGORITHM', 'HS256'),
+        'persists_messages' => env('FASTAPI_PERSISTS_MESSAGES', true),
+        'export_path' => env('FASTAPI_EXPORT_PATH', '/api/export/transcript/{session_id}'),
+    ],
+
+    'google' => [
+        'client_id'     => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect'      => env('GOOGLE_REDIRECT_URI', 'http://localhost/auth/google/callback'),
+    ],
+
 ];

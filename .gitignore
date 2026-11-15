@@ -21,3 +21,22 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# ==========================================
+# PAIRE Custom (Fase 3)
+# ==========================================
+# PDF transkrip yang di-upload user (jangan sampai masuk git)
+/storage/app/transcripts/*
+!/storage/app/transcripts/.gitignore
+
+# File PDF hasil export
+/storage/*.pdf
+/storage/logs/*.pdf
+
+# File backup
+*.bak
+*.py.bak
+*.php.bak
+
+# File test output
+tests/_*.pdf
