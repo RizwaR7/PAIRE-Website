@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ChatSession;
+use App\Models\Project;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Client\ConnectionException;
@@ -34,18 +35,54 @@ class ChatSessionController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'message'    => 'required|string|max:5000',
-            'title'      => 'required|string|max:80',
-            'persona_id' => 'required|integer',
-            'topology'   => 'required|in:t1,t2,t3',
+            'message'                  => 'required|string|max:5000',
+            'title'                    => 'required|string|max:80',
+            'persona_id'               => 'required|integer',
+            'topology'                 => 'required|in:t1,t2,t3',
+            'project_id'               => 'nullable|integer|exists:projects,id',
+            'new_project_name'         => 'nullable|string|max:255',
+            'new_project_description'  => 'nullable|string|max:1000',
         ]);
 
         if (! collect($this->personaList())->contains('id', (int) $data['persona_id'])) {
             return response()->json(['message' => 'Persona tidak ditemukan.'], 422);
         }
 
+        // ─────────────────────────────────────────────
+        // Tentukan project_id
+        // ─────────────────────────────────────────────
+        $projectId      = null;
+        $createdProject = null;   // terisi hanya jika project baru dibuat di request ini
+        $newName        = trim((string) ($data['new_project_name'] ?? ''));
+
+        if ($newName !== '') {
+            // Buat project baru
+            $newDesc        = trim((string) ($data['new_project_description'] ?? ''));
+            $createdProject = Project::create([
+                'user_id'     => Auth::id(),
+                'name'        => $newName,
+                'description' => $newDesc !== '' ? $newDesc : null,
+            ]);
+            $projectId = $createdProject->id;
+        } elseif (! empty($data['project_id'])) {
+            // Validasi owner project
+            $project = Project::where('id', $data['project_id'])
+                ->where('user_id', Auth::id())
+                ->first();
+
+            if (! $project) {
+                return response()->json(['message' => 'Project tidak ditemukan atau bukan milik Anda.'], 403);
+            }
+            $projectId = $project->id;
+        }
+        // else: standalone (project_id = null)
+
+        // ─────────────────────────────────────────────
+        // Buat session
+        // ─────────────────────────────────────────────
         $session = ChatSession::create([
             'user_id'    => Auth::id(),
+            'project_id' => $projectId,
             'persona_id' => (int) $data['persona_id'],
             'topology'   => $data['topology'],
             'status'     => 'active',
@@ -58,6 +95,8 @@ class ChatSessionController extends Controller
             // Gagal: hapus session agar tidak ada session kosong
             $session->messages()->delete();
             $session->delete();
+            // Project yang baru dibuat di request ini ikut dibatalkan (hindari project kosong)
+            $createdProject?->delete();
             return $this->agentError($e);
         }
 
@@ -65,6 +104,11 @@ class ChatSessionController extends Controller
 
         return response()->json([
             'session' => $this->payload($session->fresh()),
+            'project' => $createdProject ? [
+                'id'          => $createdProject->id,
+                'name'        => $createdProject->name,
+                'description' => $createdProject->description,
+            ] : null,
             'reply'   => $reply,
         ]);
     }
@@ -90,7 +134,7 @@ class ChatSessionController extends Controller
     public function pin(ChatSession $chatSession)
     {
         $this->authorizeOwner($chatSession);
-        $chatSession->timestamps = false; // pin tidak mengubah urutan "terakhir dipakai"
+        $chatSession->timestamps = false;
         $chatSession->is_pinned = ! $chatSession->is_pinned;
         $chatSession->save();
 
@@ -112,6 +156,7 @@ class ChatSessionController extends Controller
     public function destroy(ChatSession $chatSession)
     {
         $this->authorizeOwner($chatSession);
+        // Cascade ke project_session_summaries via FK (onDelete cascade)
         $chatSession->messages()->delete();
         $chatSession->delete();
 
@@ -141,7 +186,6 @@ class ChatSessionController extends Controller
         $filename = 'transkrip-' . $slug . '.pdf';
         $type     = strtolower((string) $response->header('Content-Type'));
 
-        // Kasus 1: FastAPI langsung mengirim file PDF
         if (str_contains($type, 'pdf') || str_starts_with($response->body(), '%PDF')) {
             return response($response->body(), 200, [
                 'Content-Type'        => 'application/pdf',
@@ -149,7 +193,6 @@ class ChatSessionController extends Controller
             ]);
         }
 
-        // Kasus 2: FastAPI mengembalikan JSON (path file atau URL)
         $json = $response->json();
         Log::info('FastAPI export JSON: ' . $response->body());
 
@@ -161,7 +204,6 @@ class ChatSessionController extends Controller
             abort(502, 'Format respons export tidak dikenali: ' . Str::limit($response->body(), 200));
         }
 
-        // 2a. URL: unduh dari URL itu
         if (preg_match('#^https?://#i', $ref)) {
             $file = Http::withToken($this->apiToken())->timeout(120)->get($ref);
             abort_if($file->failed(), 502, 'Gagal mengunduh file export.');
@@ -172,7 +214,6 @@ class ChatSessionController extends Controller
             ]);
         }
 
-        // 2b. Path lokal: bisa dibaca kalau FastAPI satu mesin dengan Laravel
         $candidates = [
             $ref,
             base_path('../LLM-AI-Agent/' . ltrim($ref, '/\\')),
@@ -187,13 +228,25 @@ class ChatSessionController extends Controller
         abort(502, 'FastAPI membuat file export di "' . $ref . '", tetapi Laravel tidak bisa membacanya.');
     }
 
-    /* ───────────── helpers ───────────── */
+    /* ──────────────────────────────────────────────── helpers ──────────────────────────────────────────────── */
 
     private function page(?ChatSession $current)
     {
-        $sessions = ChatSession::where('user_id', Auth::id())
-            ->orderBy('updated_at', 'desc')
+        $userId = Auth::id();
+
+        // Project milik user (nama saja; session dikelompokkan di sisi view lewat project_id)
+        $projects = Project::where('user_id', $userId)
+            ->orderByDesc('updated_at')
             ->get();
+
+        // Semua session milik user (dipakai view untuk sidebar: pinned dulu, lalu terbaru)
+        $sessions = ChatSession::where('user_id', $userId)
+            ->orderByDesc('is_pinned')
+            ->orderByDesc('updated_at')
+            ->get();
+
+        // Session standalone (tanpa project) — turunan dari $sessions, tanpa query tambahan
+        $standaloneSessions = $sessions->whereNull('project_id')->values();
 
         // Persona dari database (dipakai di form pop-up session)
         $personas = collect($this->personaList());
@@ -202,17 +255,18 @@ class ChatSessionController extends Controller
             ? $current->messages()->orderBy('id')->get()
             : collect();
 
-        return view('chat.index', compact('sessions', 'personas', 'current', 'messages'));
+        return view('chat.index', compact('projects', 'sessions', 'standaloneSessions', 'current', 'personas', 'messages'));
     }
 
     private function payload(ChatSession $s): array
     {
         return [
-            'id'        => $s->getKey(),
-            'title'     => $s->title,
-            'is_pinned' => (bool) $s->is_pinned,
-            'ts'        => $s->updated_at->timestamp * 1000,
-            'url'       => route('sessions.show', $s->getKey()),
+            'id'         => $s->getKey(),
+            'title'      => $s->title,
+            'is_pinned'  => (bool) $s->is_pinned,
+            'project_id' => $s->project_id,
+            'ts'         => $s->updated_at->timestamp * 1000,
+            'url'        => route('sessions.show', $s->getKey()),
         ];
     }
 
@@ -262,6 +316,7 @@ class ChatSessionController extends Controller
                 'session_id' => $session->getKey(),
                 'message'    => $message,
                 'topology'   => strtolower($session->topology ?? 't1'),
+                'project_id' => $session->project_id,   // ← dikirim ke FastAPI (bisa null)
             ]);
 
         if ($response->failed()) {

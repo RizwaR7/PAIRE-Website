@@ -1,0 +1,46 @@
+<?php
+
+return [
+    'hero_badge' => 'Next-Gen Interview Engine',
+    'hero_start_chat' => 'Start Chat',
+    'hero_learn_more' => 'Dashboard',
+    'hero_guest_info' => 'Chat and User Story Generator are available after',
+    'hero_login' => 'login',
+    'hero_or' => 'or',
+    'hero_register' => 'register',
+
+    'about_badge' => 'About PAIRE',
+    'about_title' => 'Bridging Human Needs and Technology Solutions.',
+    'about_p1' => 'PAIRE (Persona Agent for Inclusive Requirements Engineering) was developed to address a classic problem in software engineering: the communication gap between stakeholders and developers.',
+    'about_p2' => 'By simulating realistic interviews, PAIRE deeply explores user needs, classifies them, and formulates them into structured user stories complete with acceptance criteria.',
+
+    'persona_badge' => 'Persona Agent',
+    'persona_title' => 'Interviewing Like a Real Human.',
+    'persona_desc' => 'Each persona agent has a unique background, profession, and personality. They are built from real data such as previous interview transcripts, so their answers are contextual and accurate.',
+    'persona_feature1_title' => 'RAG-Grounded',
+    'persona_feature1_desc' => 'Answers sourced from real documents, not model hallucinations.',
+    'persona_feature2_title' => 'AI Moderator',
+    'persona_feature2_desc' => 'Filters irrelevant or off-topic answers.',
+    'persona_feature3_title' => 'Consistent Personality',
+    'persona_feature3_desc' => 'The persona\'s speaking style and perspective remain consistent throughout the session.',
+    'persona_view_detail' => 'View Detail',
+
+    'how_badge' => 'Process',
+    'how_title' => 'How Does PAIRE Work?',
+    'how_desc' => 'Four simple steps from interview to user story.',
+    'how_step1_title' => 'Choose Persona Agent',
+    'how_step1_desc' => 'Choose the persona that best matches the target users of the system you want to build.',
+    'how_step2_title' => 'Conduct Interview',
+    'how_step2_desc' => 'Start a chat session and ask questions to explore user needs, problems, and expectations.',
+    'how_step3_title' => 'Moderation & Analysis',
+    'how_step3_desc' => 'The AI moderator filters answers, then the system classifies needs from the conversation.',
+    'how_step4_title' => 'Get User Stories',
+    'how_step4_desc' => 'Interview results are extracted into structured user stories complete with acceptance criteria.',
+
+    'contact_badge' => 'Contact Us',
+    'contact_title' => 'Need Help or Want to Collaborate?',
+    'contact_desc' => 'Our team is ready to help you.',
+    'contact_address_label' => 'Address',
+    'contact_address' => 'The main address of Universitas Palangka Raya (UPR) is at Tunjung Nyaho Campus, Jl. Yos Sudarso, Palangka, Jekan Raya District, Palangka Raya City, Central Kalimantan 74874',
+    'contact_open_maps' => 'Open in Google Maps',
+];

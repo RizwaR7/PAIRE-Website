@@ -4,32 +4,72 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ChatSession extends Model
 {
     use HasFactory;
 
-    // Sesuaikan dengan nama tabel di database Anda
-    // Jika tabelnya bernama 'chat_sessions', biarkan null.
-    // Jika bernama 'sessions', ubah menjadi protected $table = 'sessions';
     protected $table = 'chat_sessions';
 
     protected $fillable = [
-        'user_id', 
-        'persona_id', 
-        'title', 
-        'topology', 
-        'status', 
-        'is_pinned'
+        'user_id',
+        'project_id',
+        'persona_id',
+        'title',
+        'topology',
+        'status',
+        'is_pinned',
+        'user_story_count',
+        'user_story_extracted_at',
     ];
 
     protected $casts = [
         'is_pinned' => 'boolean',
+        'user_story_extracted_at' => 'datetime',
     ];
 
-    public function messages()
+    // ─────────────────────────────────────────────
+    // Relasi
+    // ─────────────────────────────────────────────
+
+    public function messages(): HasMany
     {
-        // Sesuaikan foreign key 'session_id' dengan kolom di tabel chat_messages Anda
         return $this->hasMany(ChatMessage::class, 'session_id');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    public function summaries(): HasMany
+    {
+        return $this->hasMany(ProjectSessionSummary::class, 'session_id');
+    }
+
+    public function latestSummary(): HasOne
+    {
+        return $this->hasOne(ProjectSessionSummary::class, 'session_id')
+                    ->latestOfMany('turn_to');
+    }
+
+    // ─────────────────────────────────────────────
+    // Helper
+    // ─────────────────────────────────────────────
+
+    /**
+     * Cek apakah session ini bagian dari project.
+     */
+    public function isInProject(): bool
+    {
+        return $this->project_id !== null;
     }
 }

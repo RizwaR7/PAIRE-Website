@@ -36,7 +36,10 @@ class UserStoryController extends Controller
                 'title' => $s->title ?? 'Wawancara Tanpa Judul',
                 'us_count' => $s->user_story_count ?? 0,
                 'created_at' => $s->created_at->format('d M Y'),
-                'is_evaluated' => DB::table('user_story_quality')->where('session_id', $s->id)->exists(),
+                'updated_at' => $s->updated_at->format('d M Y, H:i'),
+                'extracted_at' => $s->user_story_extracted_at
+                    ? $s->user_story_extracted_at->format('d M Y, H:i')
+                    : null,
             ];
         });
 
@@ -50,13 +53,12 @@ class UserStoryController extends Controller
 
     public function generate(Request $request)
     {
-        set_time_limit(300); // Timeout 5 menit untuk AI
+        set_time_limit(300);
 
         $request->validate([
             'file' => 'required|mimes:pdf|max:10240',
         ]);
 
-        // 1. Paksa simpan file secara manual
         $file = $request->file('file');
         $filename = 'transcript_' . time() . '.pdf';
         $destinationPath = storage_path('app/transcripts');
@@ -75,7 +77,6 @@ class UserStoryController extends Controller
         Log::info("File tersimpan: " . $absolutePath . " (" . filesize($absolutePath) . " bytes)");
 
         try {
-            // 2. Deteksi Session ID
             $sessionId = $this->extractSessionIdFromPdf($absolutePath);
             if (!$sessionId) {
                 throw new \Exception("Tidak bisa mendeteksi Session ID dari PDF ini.");
@@ -83,7 +84,6 @@ class UserStoryController extends Controller
 
             $session = ChatSession::where('user_id', Auth::id())->findOrFail($sessionId);
 
-            // 3. Panggil FastAPI
             $fastapiUrl = env('FASTAPI_URL', 'http://127.0.0.1:5000');
             $jwt = $this->apiToken();
 
@@ -98,15 +98,14 @@ class UserStoryController extends Controller
                 throw new \Exception('FastAPI Error: ' . $response->body());
             }
 
-            // 🔥 SINKRONISASI: Update user_story_count di tabel chat_sessions
-            // Ambil data terbaru dari tabel session_summary
             $summary = DB::table('session_summary')->where('session_id', $session->id)->first();
             $usCount = $summary ? $summary->user_story_count : 0;
-            
-            // Update tabel chat_sessions agar muncul di UI
-            $session->update(['user_story_count' => $usCount]);
 
-            // 🔥 HAPUS FILE SETELAH SUKSES
+            $session->update([
+                'user_story_count' => $usCount,
+                'user_story_extracted_at' => now(),
+            ]);
+
             @unlink($absolutePath);
 
             return response()->json([
@@ -117,7 +116,7 @@ class UserStoryController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Ekstraksi Gagal: ' . $e->getMessage());
-            @unlink($absolutePath); // Hapus file jika gagal
+            @unlink($absolutePath);
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
     }
@@ -126,7 +125,7 @@ class UserStoryController extends Controller
     {
         if (!file_exists($pdfPath)) return null;
         $text = '';
-        
+
         if (class_exists('Smalot\PdfParser\Parser')) {
             try {
                 $parser = new \Smalot\PdfParser\Parser();
@@ -166,76 +165,19 @@ class UserStoryController extends Controller
         return response()->json([
             'session_title' => $session->title,
             'user_stories' => json_decode($summary->user_story_details_json, true),
-            'qualities' => DB::table('user_story_quality')->where('session_id', $session->id)->get()->keyBy('user_story_id')
         ]);
-    }
-
-    public function evaluate(Request $request, ChatSession $session)
-    {
-        if ($session->user_id !== Auth::id()) abort(403);
-
-        $validated = $request->validate([
-            'user_story_id' => 'required|string',
-            'rubric_b' => 'required|array',
-            'notes' => 'nullable|string'
-        ]);
-
-        $rb = $validated['rubric_b'];
-
-        // 🔥 LOGIKA PENILAIAN: Skala 1-5. Ambiguity dibalik (6 - nilai), karena 1 = Baik, 5 = Buruk.
-        $scoreCompleteness = $rb['completeness'] ?? 0;
-        $scoreClarity = $rb['clarity'] ?? 0;
-        $scoreSpecificity = $rb['specificity'] ?? 0;
-        $scoreEvidence = $rb['evidence_alignment'] ?? 0;
-        $scoreTraceability = $rb['traceability'] ?? 0;
-        $scoreNonRedundancy = $rb['non_redundancy'] ?? 0;
-        // Jika input ambiguity = 1 (Sangat Jelas), maka skor = 6 - 1 = 5 (Sangat Baik)
-        $scoreAmbiguity = 6 - ($rb['ambiguity'] ?? 5); 
-
-        // Rata-rata dari 7 dimensi Rubrik B
-        $averageScore = ($scoreCompleteness + $scoreClarity + $scoreSpecificity + $scoreEvidence + $scoreTraceability + $scoreNonRedundancy + $scoreAmbiguity) / 7;
-
-        // Tentukan valid jika rata-rata >= 4.0 (skala 1-5)
-        $isValid = $averageScore >= 4.0;
-
-        DB::table('user_story_quality')->updateOrInsert(
-            ['session_id' => $session->id, 'user_story_id' => $validated['user_story_id']],
-            [
-                'rubric_b_completeness' => $rb['completeness'] ?? null,
-                'rubric_b_clarity' => $rb['clarity'] ?? null,
-                'rubric_b_specificity' => $rb['specificity'] ?? null,
-                'rubric_b_evidence_alignment' => $rb['evidence_alignment'] ?? null,
-                'rubric_b_traceability' => $rb['traceability'] ?? null,
-                'rubric_b_non_redundancy' => $rb['non_redundancy'] ?? null,
-                'rubric_b_ambiguity' => $rb['ambiguity'] ?? null,
-                
-                'is_valid' => $isValid,
-                'notes' => $validated['notes'] ?? '',
-                'evaluated_by' => Auth::user()->name,
-                'updated_at' => now()
-            ]
-        );
-
-        $countValid = DB::table('user_story_quality')->where('session_id', $session->id)->where('is_valid', 1)->count();
-        DB::table('session_summary')->where('session_id', $session->id)->update(['valid_user_stories' => $countValid]);
-
-        return response()->json(['success' => true, 'message' => 'Penilaian disimpan.']);
     }
 
     public function destroy(ChatSession $session)
     {
         if ($session->user_id !== Auth::id()) abort(403);
 
-        DB::table('user_story_quality')->where('session_id', $session->id)->delete();
         DB::table('session_summary')->where('session_id', $session->id)->delete();
         $session->update(['user_story_count' => 0]);
 
         return response()->json(['success' => true]);
     }
 
-    /**
-     * Export User Story as PDF
-     */
     public function exportPdf(ChatSession $session)
     {
         if ($session->user_id !== Auth::id()) abort(403);
@@ -244,7 +186,6 @@ class UserStoryController extends Controller
         $jwt = $this->apiToken();
 
         try {
-            // Memanggil endpoint export PDF milik FastAPI
             $response = Http::withToken($jwt)
                 ->timeout(60)
                 ->post($fastapiUrl . '/api/export/user-story/' . $session->id);
@@ -253,14 +194,12 @@ class UserStoryController extends Controller
                 throw new \Exception('Gagal mengunduh dari FastAPI: ' . $response->body());
             }
 
-            // Ambil nama file dari header FastAPI, atau buat default
             $contentDisposition = $response->header('Content-Disposition');
             $filename = 'User_Story_Session_' . $session->id . '.pdf';
             if (preg_match('/filename="?([^"]+)"?/', $contentDisposition, $matches)) {
                 $filename = $matches[1];
             }
 
-            // Kembalikan sebagai download file
             return response($response->body(), 200)
                 ->header('Content-Type', 'application/pdf')
                 ->header('Content-Disposition', 'attachment; filename="' . $filename . '"');
@@ -276,7 +215,7 @@ class UserStoryController extends Controller
         $user = Auth::user();
         $now  = time();
         return JWT::encode([
-            'user_id' => (int) $user->id, 
+            'user_id' => (int) $user->id,
             'name'    => (string) $user->name,
             'role'    => $user->role ?? 'user',
             'iat'     => $now,

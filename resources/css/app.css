@@ -18,3 +18,15 @@
     transition-duration: 200ms;
     transition-timing-function: ease-in-out;
 }
+
+/* Zona yang tetap terang saat mode malam (dipasang dengan class "light-zone") */
+.light-zone {
+    color-scheme: light;
+    --surface:    #ffffff;
+    --border:     #dbe3ee;
+    --text-main:  #0f1f3d;
+    --text-muted: #475569;
+    --accent:     #2f4f8f;
+    --hover:      #eef2f7;
+    --active:     #e3eaf5;
+}

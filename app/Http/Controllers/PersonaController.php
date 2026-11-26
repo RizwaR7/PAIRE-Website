@@ -10,11 +10,20 @@ class PersonaController extends Controller
     {
         $personas = DB::table('personas')
             ->where('is_active', 1)
-            ->select('id', 'name', 'description', 'created_at')
+            ->select('id', 'name', 'description', 'version', 'is_active', 'created_at')
             ->orderByDesc('created_at')
             ->get();
 
-        return view('personas.index', compact('personas'));
+        // Data siap-pakai untuk Alpine (card grid)
+        $personasJson = $personas->map(fn ($p) => [
+            'id' => $p->id,
+            'name' => $p->name,
+            'description' => $p->description,
+            'version' => $p->version ?? 'v1',
+            'is_active' => (bool) $p->is_active,
+        ])->values();
+
+        return view('personas.index', compact('personas', 'personasJson'));
     }
 
     public function show(int $id)

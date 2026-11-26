@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $current?->title ?? 'Chat Baru' }} — PAIRE</title>
+    <title>{{ $current?->title ?? __('chat.new_chat_title') }} — PAIRE</title>
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @include('partials.theme')
@@ -132,6 +132,19 @@
         .send-btn:hover:not(:disabled) { transform: translateY(-1px); }
         .send-btn:disabled { opacity: .35; cursor: not-allowed; }
 
+        /* Mode malam: kolom input dan tombol kirim putih */
+        html.dark .composer {
+            background: #ffffff; border-color: #dbe3ee;
+            box-shadow: 0 4px 20px -8px rgba(0, 0, 0, .45);
+        }
+        html.dark .composer:focus-within {
+            border-color: #5a82c8; box-shadow: 0 0 0 3px rgba(134, 166, 219, .35);
+        }
+        html.dark .composer textarea { color: #0f1f3d; }
+        html.dark .composer textarea::placeholder { color: #64748b; }
+        html.dark .send-btn { background: #ffffff; color: #0f1f3d; border: 1px solid #cbd5e1; }
+        html.dark .send-btn:hover:not(:disabled) { background: #eef2f7; }
+
         .dots-btn {
             width: 3.25rem; height: 3.25rem; flex-shrink: 0; border-radius: 1.1rem;
             display: flex; align-items: center; justify-content: center;
@@ -163,6 +176,27 @@
             padding: .35rem 2rem .35rem .75rem; border-radius: .6rem; font-size: .8125rem; font-weight: 600;
             background-color: var(--surface); color: var(--text-main); border: 1px solid var(--border);
         }
+        .proj-head {
+            display: flex; align-items: center; gap: .5rem; width: 100%;
+            padding: .5rem .5rem; border-radius: .75rem; font-size: .8125rem; font-weight: 700;
+            color: var(--text-main); text-align: left; transition: background-color .15s;
+        }
+        .proj-head:hover { background: var(--hover); }
+        .proj-count {
+            margin-left: auto; font-size: .6875rem; font-weight: 600; padding: .05rem .45rem;
+            border-radius: 9999px; background: var(--hover); color: var(--text-muted);
+        }
+        .opt-card {
+            display: block; padding: .65rem .8rem; border-radius: .75rem; cursor: pointer;
+            border: 1px solid var(--border); background: var(--surface); transition: border-color .15s, background-color .15s;
+        }
+        .opt-card.is-on { border-color: var(--accent); background: var(--hover); }
+        .opt-card.is-disabled { opacity: .5; cursor: not-allowed; }
+        .sec-title {
+            display: flex; align-items: center; gap: .6rem; margin-bottom: .75rem;
+            font-size: .6875rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted);
+        }
+        .sec-title::before, .sec-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
         .chip {
             padding: .3rem .75rem; border-radius: 9999px; font-size: .75rem; font-weight: 600;
             background: var(--hover); color: var(--accent); border: 1px solid var(--border);
@@ -172,11 +206,20 @@
 <body class="pa-bg pa-text font-sans antialiased overflow-hidden">
 
 @php
+    // Teks untuk fitur project (ID / EN)
+    $isEn = app()->getLocale() === 'en';
+    $L = fn ($id, $en) => $isEn ? $en : $id;
+    $projectList = collect($projects ?? []);
+
     // Menu yang sama dipakai di dropdown sidebar dan popup titik tiga
     $menuItems = [
-        ['Dashboard',            route('dashboard'),       'M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z'],
-        ['User Story Generator', route('userstory.index'), 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
-        ['Halaman Utama',        route('home'),            'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'],
+        [__('common.nav_dashboard'),    route('dashboard'),       'M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z'],
+        [__('common.nav_chat_session'), route('sessions.index'),  'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z'],
+        [__('common.nav_projects'),     route('projects.index'),  'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z'],
+        [__('common.nav_user_story'),   route('userstory.index'), 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
+        [__('common.nav_persona'),      route('personas.index'),  'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z'],
+        [__('common.nav_guide'),        route('guide.index'),     'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253'],
+        [__('common.nav_home'),         route('home'),            'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'],
     ];
 
     $init = [
@@ -184,12 +227,25 @@
         'personaId' => $current?->persona_id ?? optional($personas->first())['id'] ?? null,
         'topology'  => $current?->topology ?? 't1',
         'personas'  => $personas->values(),
-        'sessions'  => $sessions->map(fn ($s) => [
-            'id'        => $s->getKey(),
-            'title'     => $s->title,
-            'is_pinned' => (bool) $s->is_pinned,
-            'ts'        => $s->updated_at->timestamp * 1000,
+        'projects'  => $projectList->map(fn ($p) => [
+            'id'          => data_get($p, 'id'),
+            'name'        => data_get($p, 'name'),
+            'description' => data_get($p, 'description'),
         ])->values(),
+        'preselectProject' => (int) request('project', 0),
+        'sessions'  => $sessions->map(fn ($s) => [
+            'id'         => $s->getKey(),
+            'title'      => $s->title,
+            'is_pinned'  => (bool) $s->is_pinned,
+            'project_id' => $s->project_id ?? null,
+            'ts'         => $s->updated_at->timestamp * 1000,
+        ])->values(),
+        'ui' => [
+            'noProject'       => $L('Tanpa Project', 'No Project'),
+            'sessionHistory'  => __('chat.session_history'),
+            'emptyProject'    => $L('Belum ada session', 'No sessions yet'),
+            'sessionsCount'   => $L(':n session', ':n sessions'),
+        ],
         'messages'  => $messages->map(fn ($m) => [
             'role'    => $m->role,
             'content' => $m->message,
@@ -237,10 +293,10 @@
             </div>
         </div>
 
-        {{-- 2. New Chat --}}
+        {{-- 2. New Chat (mode malam: putih) --}}
         <div class="px-3">
             <a href="{{ route('sessions.index') }}" @click="newChat($event)"
-               class="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold transition-colors shadow-sm">
+               class="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-xl bg-navy-700 hover:bg-navy-800 dark:bg-white dark:hover:bg-gray-200 text-white dark:text-navy-900 text-sm font-semibold transition-colors shadow-sm">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
                 New Chat
             </a>
@@ -248,35 +304,59 @@
 
         {{-- 3. Riwayat session (scroll) --}}
         <div class="flex-1 min-h-0 overflow-y-auto px-3 mt-5 pb-2" @scroll.passive="rowMenu = null">
-            <p class="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider pa-muted">Riwayat Session</p>
-
-            <template x-if="!sessions.length">
-                <p class="px-2 text-sm pa-muted">Belum ada session.</p>
+            <template x-if="!sessions.length && !projects.length">
+                <p class="px-2 text-sm pa-muted">{{ __('chat.no_sessions') }}</p>
             </template>
 
-            <div class="space-y-0.5">
-                <template x-for="s in sortedSessions" :key="s.id">
-                    <div class="group relative">
-                        <template x-if="renamingId !== s.id">
-                            <a :href="url(urls.show, s.id)" class="side-item" :class="s.id === currentId && 'is-active'">
-                                <svg x-show="s.is_pinned" class="w-3.5 h-3.5 shrink-0 pa-accent" fill="currentColor" viewBox="0 0 24 24"><path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>
-                                <span class="truncate" x-text="s.title"></span>
-                            </a>
+            {{-- Grup: Project -> Session, lalu session tanpa project --}}
+            <div class="space-y-3">
+                <template x-for="g in groups" :key="g.key">
+                    <div>
+                        {{-- Header project (bisa expand/collapse) --}}
+                        <template x-if="g.project">
+                            <button type="button" class="proj-head" @click="toggleProject(g.project.id)" :aria-expanded="isExpanded(g.project.id)">
+                                <svg class="w-4 h-4 shrink-0 pa-muted transition-transform" :class="isExpanded(g.project.id) && 'rotate-90'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+                                <svg class="w-4 h-4 shrink-0 pa-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+                                <span class="truncate" x-text="g.project.name"></span>
+                                <span class="proj-count" x-text="g.sessions.length"></span>
+                            </button>
                         </template>
 
-                        <template x-if="renamingId === s.id">
-                            <input id="rename-input" type="text" maxlength="80" class="rename-input"
-                                   x-model="renameValue"
-                                   @keydown.enter.prevent="saveRename()"
-                                   @keydown.escape.stop="renamingId = null"
-                                   @blur="saveRename()">
+                        {{-- Pemisah session tanpa project --}}
+                        <template x-if="!g.project">
+                            <p class="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider pa-muted" x-text="g.label"></p>
                         </template>
 
-                        <button type="button" class="row-dots" x-show="renamingId !== s.id"
-                                :class="rowMenu && rowMenu.id === s.id && 'is-open'"
-                                @click.prevent="openRowMenu($event, s)" aria-label="Opsi session">
-                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
-                        </button>
+                        <div x-show="!g.project || isExpanded(g.project.id)" x-cloak
+                             class="space-y-0.5" :class="g.project && 'ml-4 pl-2 mt-0.5 border-l pa-border'">
+                            <template x-for="s in g.sessions" :key="s.id">
+                                <div class="group relative">
+                                    <template x-if="renamingId !== s.id">
+                                        <a :href="url(urls.show, s.id)" class="side-item" :class="s.id === currentId && 'is-active'">
+                                            <svg x-show="s.is_pinned" class="w-3.5 h-3.5 shrink-0 pa-accent" fill="currentColor" viewBox="0 0 24 24"><path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>
+                                            <svg x-show="!s.is_pinned && !g.project" class="w-3.5 h-3.5 shrink-0 pa-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                                            <span class="truncate" x-text="s.title"></span>
+                                        </a>
+                                    </template>
+
+                                    <template x-if="renamingId === s.id">
+                                        <input id="rename-input" type="text" maxlength="80" class="rename-input"
+                                               x-model="renameValue"
+                                               @keydown.enter.prevent="saveRename()"
+                                               @keydown.escape.stop="renamingId = null"
+                                               @blur="saveRename()">
+                                    </template>
+
+                                    <button type="button" class="row-dots" x-show="renamingId !== s.id"
+                                            :class="rowMenu && rowMenu.id === s.id && 'is-open'"
+                                            @click.prevent="openRowMenu($event, s)" aria-label="{{ __('chat.aria_session_options') }}">
+                                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
+                                    </button>
+                                </div>
+                            </template>
+
+                            <p x-show="g.project && !g.sessions.length" class="px-2 py-1 text-xs pa-muted" x-text="ui.emptyProject"></p>
+                        </div>
                     </div>
                 </template>
             </div>
@@ -319,7 +399,7 @@
          class="pop fixed z-[70] w-44 rounded-xl py-1.5 overflow-hidden">
         <button type="button" class="menu-row" @click="togglePin(rowMenu.id)">
             <svg class="w-4 h-4 pa-accent" fill="currentColor" viewBox="0 0 24 24"><path d="M16 9V4l1 0c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1l1 0v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>
-            <span x-text="rowMenu && rowMenu.pinned ? 'Lepas pin' : 'Pin'"></span>
+            <span x-text="rowMenu && rowMenu.pinned ? '{{ __('chat.unpin') }}' : '{{ __('chat.pin') }}'"></span>
         </button>
         <button type="button" class="menu-row" @click="startRename(rowMenu.id)">
             <svg class="w-4 h-4 pa-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
@@ -337,7 +417,7 @@
         {{-- Header --}}
         <header class="h-14 shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 border-b pa-border pa-nav backdrop-blur-md">
             <div class="flex items-center gap-2 min-w-0">
-                <button type="button" class="lg:hidden p-2 -ml-1 pa-muted" @click="sidebarOpen = true" aria-label="Buka sidebar">
+                <button type="button" class="lg:hidden p-2 -ml-1 pa-muted" @click="sidebarOpen = true" aria-label="{{ __('chat.aria_open_sidebar') }}">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
                 <h1 class="text-sm sm:text-base font-semibold pa-text truncate" x-text="title"></h1>
@@ -345,11 +425,17 @@
 
             <div class="flex items-center gap-2 shrink-0">
                 {{-- Persona & topologi dipilih lewat pop-up; di sini hanya ditampilkan --}}
+                <template x-if="currentId && currentProject">
+                    <span class="chip hidden sm:inline-block max-w-[10rem] truncate" x-text="'📁 ' + currentProject.name"></span>
+                </template>
                 <template x-if="currentId">
                     <span class="chip" x-text="personaName + ' · ' + topology.toUpperCase()"></span>
                 </template>
 
-                <button type="button" id="theme-toggle" aria-label="Toggle theme"
+                {{-- Language Switcher (IDN/ENG) --}}
+                @include('partials.language-switcher')
+
+                <button type="button" id="theme-toggle" aria-label="{{ __('chat.aria_toggle_theme') }}"
                         class="p-2 rounded-full pa-muted hover:bg-[var(--hover)] transition-colors">
                     <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                     <svg class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
@@ -364,8 +450,8 @@
                 {{-- Empty state --}}
                 <div x-show="!messages.length && !loading" class="text-center pt-[12vh]">
                     <div class="w-14 h-14 mx-auto mb-5 rounded-2xl bg-navy-600 text-white flex items-center justify-center text-xl font-display font-bold shadow-lg">P</div>
-                    <h2 class="text-2xl sm:text-3xl font-display font-bold pa-text mb-2">Mulai wawancara</h2>
-                    <p class="pa-muted max-w-md mx-auto">Tulis pertanyaan pertamamu. Sebelum dikirim, kamu akan diminta mengatur nama session, persona, dan topologi.</p>
+                    <h2 class="text-2xl sm:text-3xl font-display font-bold pa-text mb-2">{{ __('chat.empty_title') }}</h2>
+                    <p class="pa-muted max-w-md mx-auto">{{ __('chat.empty_desc') }}</p>
                 </div>
 
                 <template x-for="(m, i) in messages" :key="i">
@@ -391,7 +477,7 @@
                     <div class="w-8 h-8 shrink-0 rounded-full bg-navy-600 text-white text-xs font-bold flex items-center justify-center"
                          x-text="personaName ? personaName.charAt(0).toUpperCase() : 'P'"></div>
                     <div class="bubble bubble-ai">
-                        <span class="typing" aria-label="Persona sedang mengetik"><span></span><span></span><span></span></span>
+                        <span class="typing" aria-label="{{ __('chat.aria_persona_typing') }}"><span></span><span></span><span></span></span>
                     </div>
                 </div>
             </div>
@@ -402,10 +488,10 @@
             <div class="max-w-3xl mx-auto flex items-end gap-2">
 
                 <div class="composer relative flex-1">
-                    <textarea x-ref="input" x-model="input" rows="1" placeholder="Tulis pertanyaan wawancara…"
+                    <textarea x-ref="input" x-model="input" rows="1" placeholder="{{ __('chat.input_placeholder') }}"
                               @input="fitInput()"
                               @keydown.enter="if (!$event.shiftKey && !$event.isComposing) { $event.preventDefault(); send(); }"></textarea>
-                    <button type="button" class="send-btn" @click="send()" :disabled="!input.trim() || loading" aria-label="Kirim">
+                    <button type="button" class="send-btn" @click="send()" :disabled="!input.trim() || loading" aria-label="{{ __('chat.aria_send') }}">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"/></svg>
                     </button>
                 </div>
@@ -429,17 +515,17 @@
                                 <span class="neo-icon">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3M3 17v2a2 2 0 002 2h14a2 2 0 002-2v-2M7 4h7l5 5v3"/></svg>
                                 </span>
-                                <span class="text-xs font-medium leading-snug">Export PDF</span>
+                                <span class="text-xs font-medium leading-snug">{{ __('chat.export_pdf') }}</span>
                             </a>
                         </div>
                     </div>
 
-                    <button type="button" class="dots-btn" :class="morePopup && 'is-open'" @click="morePopup = !morePopup" aria-label="Menu lainnya">
+                    <button type="button" class="dots-btn" :class="morePopup && 'is-open'" @click="morePopup = !morePopup" aria-label="{{ __('chat.aria_more_menu') }}">
                         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
                     </button>
                 </div>
             </div>
-            <p class="text-center text-[11px] pa-muted mt-2">Persona agent dapat keliru. Verifikasi informasi penting.</p>
+            <p class="text-center text-[11px] pa-muted mt-2">{{ __('chat.disclaimer') }}</p>
         </div>
     </div>
 
@@ -448,24 +534,71 @@
     <div x-show="showSetup" x-cloak x-transition.opacity
          class="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/50"
          @click.self="showSetup = false">
-        <div class="pop w-full max-w-md rounded-2xl p-6" @click.stop>
-            <h3 class="text-lg font-display font-bold pa-text">Atur Session</h3>
-            <p class="text-sm pa-muted mt-1 mb-5">Pesan pertamamu akan dikirim setelah session disimpan.</p>
+        <div class="pop w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl p-6" @click.stop>
+            <h3 class="text-lg font-display font-bold pa-text">{{ __('chat.setup_title') }}</h3>
+            <p class="text-sm pa-muted mt-1 mb-5">{{ __('chat.setup_desc') }}</p>
 
-            <label class="block text-sm font-medium pa-text mb-1.5">Nama session</label>
+            {{-- ===== PROJECT (OPSIONAL) — di atas ===== --}}
+            <div class="sec-title">{{ $L('Project (opsional)', 'Project (optional)') }}</div>
+
+            <div class="space-y-2 mb-6">
+                {{-- Tanpa project --}}
+                <label class="opt-card" :class="setup.project_mode === 'none' && 'is-on'">
+                    <span class="flex items-center gap-2.5 text-sm font-semibold pa-text">
+                        <input type="radio" value="none" x-model="setup.project_mode" style="accent-color: var(--accent)">
+                        {{ $L('Tanpa Project', 'No Project') }}
+                    </span>
+                </label>
+
+                {{-- Project yang ada --}}
+                <label class="opt-card" :class="[setup.project_mode === 'existing' && 'is-on', !projects.length && 'is-disabled']">
+                    <span class="flex items-center gap-2.5 text-sm font-semibold pa-text">
+                        <input type="radio" value="existing" x-model="setup.project_mode" @change="ensureProject()" :disabled="!projects.length" style="accent-color: var(--accent)">
+                        {{ $L('Gunakan Project yang Ada', 'Use an Existing Project') }}
+                    </span>
+                    <div x-show="setup.project_mode === 'existing'" x-cloak class="mt-2.5">
+                        <select x-model.number="setup.project_id" @change="setup.project_id = Number($event.target.value) || null" class="persona-select w-full">
+                            <option value="" disabled :selected="!setup.project_id">{{ $L('Pilih project…', 'Select a project…') }}</option>
+                            <template x-for="p in projects" :key="p.id">
+                                <option :value="p.id" :selected="p.id === setup.project_id" x-text="p.name"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <p x-show="!projects.length" class="mt-1.5 ml-6 text-xs pa-muted">{{ $L('Belum ada project.', 'No projects yet.') }}</p>
+                </label>
+
+                {{-- Project baru --}}
+                <label class="opt-card" :class="setup.project_mode === 'new' && 'is-on'">
+                    <span class="flex items-center gap-2.5 text-sm font-semibold pa-text">
+                        <input type="radio" value="new" x-model="setup.project_mode" style="accent-color: var(--accent)">
+                        {{ $L('Buat Project Baru', 'Create a New Project') }}
+                    </span>
+                    <div x-show="setup.project_mode === 'new'" x-cloak class="mt-2.5 space-y-2">
+                        <input type="text" maxlength="100" x-model="setup.new_project_name" class="rename-input"
+                               placeholder="{{ $L('Nama project', 'Project name') }}">
+                        <textarea rows="2" maxlength="500" x-model="setup.new_project_description" class="rename-input resize-none"
+                                  placeholder="{{ $L('Deskripsi (opsional)', 'Description (optional)') }}"></textarea>
+                    </div>
+                </label>
+            </div>
+
+            {{-- ===== DETAIL SESSION ===== --}}
+            <div class="sec-title">{{ $L('Detail Session', 'Session Details') }}</div>
+
+            <label class="block text-sm font-medium pa-text mb-1.5">{{ __('chat.setup_name_label') }}</label>
             <input type="text" maxlength="80" x-model="setup.title" class="rename-input mb-4"
-                   @keydown.enter.prevent="confirmSetup()">
+                   @keydown.enter.prevent="submitSetup()">
 
-            <label class="block text-sm font-medium pa-text mb-1.5">Persona agent</label>
+            <label class="block text-sm font-medium pa-text mb-1.5">{{ __('chat.setup_persona_label') }}</label>
             <select x-model.number="setup.persona_id" class="persona-select w-full mb-1" :disabled="!personas.length">
                 <template x-for="p in personas" :key="p.id">
                     <option :value="p.id" x-text="p.name"></option>
                 </template>
             </select>
-            <p x-show="!personas.length" class="text-xs text-red-500 mb-3">Belum ada persona di database.</p>
+            <p x-show="!personas.length" class="text-xs text-red-500 mb-3">{{ __('chat.setup_no_persona') }}</p>
             <div class="mb-4"></div>
 
-            <label class="block text-sm font-medium pa-text mb-1.5">Topologi</label>
+            <label class="block text-sm font-medium pa-text mb-1.5">{{ __('chat.setup_topology_label') }}</label>
             <div class="grid grid-cols-3 gap-2 mb-6">
                 <template x-for="t in ['t1','t2','t3']" :key="t">
                     <button type="button" @click="setup.topology = t"
@@ -479,11 +612,36 @@
 
             <div class="flex justify-end gap-2">
                 <button type="button" @click="showSetup = false"
-                        class="px-4 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)]">Batal</button>
-                <button type="button" @click="confirmSetup()"
-                        :disabled="!setup.title.trim() || !setup.persona_id"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)]">{{ __('chat.cancel') }}</button>
+                <button type="button" @click="submitSetup()"
+                        :disabled="!canSubmitSetup"
                         class="px-4 py-2 rounded-xl text-sm font-semibold bg-navy-700 hover:bg-navy-800 text-white disabled:opacity-40 disabled:cursor-not-allowed">
-                    Simpan &amp; Kirim
+                    {{ $L('Mulai Chat', 'Start Chat') }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- ═════════════ MODAL KONFIRMASI: CHAT TANPA PROJECT ═════════════ --}}
+    <div x-show="confirmNoProject" x-cloak x-transition.opacity
+         class="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/60"
+         @click.self="confirmNoProject = false">
+        <div class="pop w-full max-w-sm rounded-2xl p-6" @click.stop role="dialog" aria-modal="true">
+            <div class="flex items-start gap-4">
+                <div class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="text-base font-bold pa-text">{{ $L('Konfirmasi', 'Confirmation') }}</h3>
+                    <p class="mt-1 text-sm pa-muted">{{ $L('Anda akan memulai chat TANPA project. Session ini tidak akan terhubung dengan session lain.', 'You are about to start a chat WITHOUT a project. This session will not be linked to any other session.') }}</p>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button type="button" @click="confirmNoProject = false"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)]">{{ __('chat.cancel') }}</button>
+                <button type="button" @click="proceedNoProject()"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold bg-navy-700 hover:bg-navy-800 text-white">
+                    {{ $L('Ya, Lanjutkan', 'Yes, Continue') }}
                 </button>
             </div>
         </div>
@@ -491,6 +649,20 @@
 </div>
 
 <script>
+    // Hardcoded translations (safe, no Blade parsing)
+    window.__chatI18n = (document.documentElement.lang === 'en') ? {
+        newChatTitle:    'New Chat',
+        personaFallback: 'Persona',
+        errorReply:      'Sorry, the persona agent could not answer.',
+        deleteConfirm:   'Delete this session? This action cannot be undone.',
+        deleteFailed:    'Failed to delete session.',
+    } : {
+        newChatTitle:    'Chat Baru',
+        personaFallback: 'Persona',
+        errorReply:      'Maaf, persona agent belum bisa menjawab.',
+        deleteConfirm:   'Hapus session ini? Tindakan ini tidak dapat dibatalkan.',
+        deleteFailed:    'Gagal menghapus session.',
+    };
     /* Render teks jawaban: paragraf, list bernomor/bullet (hanging indent), bold, italic, code.
        Baris lanjutan di bawah item list otomatis menjadi bagian item tersebut. */
     function renderMd(src) {
@@ -558,11 +730,56 @@
             rowMenu: null, renamingId: null, renameValue: '',
 
             // Pop-up pengaturan session
-            showSetup: false, pendingText: '',
-            setup: { title: '', persona_id: null, topology: 't1' },
+            showSetup: false, pendingText: '', confirmNoProject: false,
+            setup: {
+                title: '', persona_id: null, topology: 't1',
+                project_mode: 'none', project_id: null,
+                new_project_name: '', new_project_description: '',
+            },
+
+            // Sidebar: project yang sedang terbuka { [id]: true }
+            expanded: {},
 
             boot() {
+                try { this.expanded = JSON.parse(localStorage.getItem('pa_proj_open') || '{}') || {}; } catch (_) { this.expanded = {}; }
+                const cur = this.sessions.find(s => s.id === this.currentId);
+                if (cur && cur.project_id) this.expanded[cur.project_id] = true;
                 this.$nextTick(() => { this.scrollDown(false); this.$refs.input?.focus(); });
+            },
+
+            /* ===== Sidebar: grup Project -> Session ===== */
+            sortSessions(list) {
+                return [...list].sort((a, b) =>
+                    (Number(b.is_pinned) - Number(a.is_pinned)) || (b.ts - a.ts));
+            },
+            get groups() {
+                const out = [];
+                const latest = list => list.reduce((m, s) => Math.max(m, s.ts || 0), 0);
+
+                const projectGroups = this.projects.map(p => {
+                    const list = this.sortSessions(this.sessions.filter(s => s.project_id === p.id));
+                    return { key: 'p' + p.id, project: p, label: p.name, sessions: list, last: latest(list) };
+                }).sort((a, b) => (b.last - a.last) || String(a.project.name).localeCompare(String(b.project.name)));
+                out.push(...projectGroups);
+
+                const known = new Set(this.projects.map(p => p.id));
+                const standalone = this.sortSessions(this.sessions.filter(s => !s.project_id || !known.has(s.project_id)));
+                if (standalone.length) {
+                    out.push({
+                        key: 'standalone', project: null, sessions: standalone,
+                        label: this.projects.length ? this.ui.noProject : this.ui.sessionHistory,
+                    });
+                }
+                return out;
+            },
+            get currentProject() {
+                const s = this.sessions.find(s => s.id === this.currentId);
+                return s && s.project_id ? (this.projects.find(p => p.id === s.project_id) || null) : null;
+            },
+            isExpanded(id) { return !!this.expanded[id]; },
+            toggleProject(id) {
+                this.expanded[id] = !this.expanded[id];
+                try { localStorage.setItem('pa_proj_open', JSON.stringify(this.expanded)); } catch (_) {}
             },
 
             get sortedSessions() {
@@ -571,11 +788,11 @@
             },
             get personaName() {
                 const p = this.personas.find(p => p.id === this.personaId);
-                return p ? p.name : 'Persona';
+                return p ? p.name : window.__chatI18n.personaFallback;
             },
             get title() {
                 const s = this.sessions.find(s => s.id === this.currentId);
-                return s ? s.title : 'Chat Baru';
+                return s ? s.title : window.__chatI18n.newChatTitle;
             },
 
             url(tpl, id) { return tpl.replace('__ID__', id); },
@@ -602,6 +819,7 @@
             },
 
             closeAll() {
+                if (this.confirmNoProject) { this.confirmNoProject = false; return; }
                 this.menuOpen = false; this.userOpen = false; this.morePopup = false;
                 this.rowMenu = null; this.showSetup = false;
             },
@@ -642,17 +860,47 @@
 
             openSetup(text) {
                 this.pendingText = text;
+                const pre = this.projects.find(p => p.id === this.preselectProject);
                 this.setup = {
                     title: text.replace(/\s+/g, ' ').slice(0, 50),
                     persona_id: this.personaId ?? (this.personas[0] ? this.personas[0].id : null),
                     topology: this.topology || 't1',
+                    project_mode: pre ? 'existing' : 'none',
+                    project_id: pre ? pre.id : null,
+                    new_project_name: '', new_project_description: '',
                 };
                 this.showSetup = true;
             },
 
+            /* Mode "project yang ada": pastikan project_id terisi (select bisa tampak terpilih padahal model masih null) */
+            ensureProject() {
+                if (this.setup.project_mode === 'existing' && !this.setup.project_id && this.projects.length) {
+                    this.setup.project_id = this.projects[0].id;
+                }
+            },
+
+            get canSubmitSetup() {
+                const s = this.setup;
+                if (!s.title.trim() || !s.persona_id) return false;
+                if (s.project_mode === 'existing') return !!s.project_id;
+                if (s.project_mode === 'new') return !!s.new_project_name.trim();
+                return true;
+            },
+
+            /* Tombol "Mulai Chat": tanpa project -> minta konfirmasi dulu */
+            submitSetup() {
+                if (!this.canSubmitSetup) return;
+                if (this.setup.project_mode === 'none') { this.confirmNoProject = true; return; }
+                this.confirmSetup();
+            },
+            proceedNoProject() {
+                this.confirmNoProject = false;
+                this.confirmSetup();
+            },
+
             /* Simpan form -> session dibuat -> pesan yang ditahan dikirim ke agent */
             confirmSetup() {
-                if (!this.setup.title.trim() || !this.setup.persona_id) return;
+                if (!this.canSubmitSetup) return;
                 this.showSetup = false;
                 this.personaId = this.setup.persona_id;
                 this.topology = this.setup.topology;
@@ -670,13 +918,33 @@
                     let data;
                     if (!this.currentId) {
                         // Pesan pertama -> session baru dibuat dari data form
+                        const mode = this.setup.project_mode;
                         data = await this.api(this.urls.store, 'POST', {
                             message: text,
                             title: this.setup.title.trim(),
                             persona_id: this.personaId,
                             topology: this.topology,
+                            project_id: mode === 'existing' ? this.setup.project_id : null,
+                            new_project_name: mode === 'new' ? this.setup.new_project_name.trim() : null,
+                            new_project_description: mode === 'new' ? (this.setup.new_project_description.trim() || null) : null,
                         });
-                        this.sessions.push(data.session);
+
+                        // Tentukan project session ini (dari respons server, fallback ke pilihan form)
+                        let pid = data.session.project_id ?? (data.project ? data.project.id : null)
+                            ?? (mode === 'existing' ? this.setup.project_id : null);
+                        if (mode === 'new' && pid && !this.projects.find(p => p.id === pid)) {
+                            this.projects.push({
+                                id: pid,
+                                name: data.project?.name ?? this.setup.new_project_name.trim(),
+                                description: data.project?.description ?? this.setup.new_project_description.trim(),
+                            });
+                        }
+                        if (pid) {
+                            this.expanded[pid] = true;
+                            try { localStorage.setItem('pa_proj_open', JSON.stringify(this.expanded)); } catch (_) {}
+                        }
+
+                        this.sessions.push({ ...data.session, project_id: pid });
                         this.currentId = data.session.id;
                         history.replaceState(null, '', data.session.url);
                     } else {
@@ -688,7 +956,7 @@
                 } catch (e) {
                     this.messages.push({
                         role: 'assistant', error: true,
-                        content: 'Maaf, persona agent belum bisa menjawab. ' + e.message,
+                        content: window.__chatI18n.errorReply + ' ' + e.message,
                     });
                 } finally {
                     this.loading = false;
@@ -740,16 +1008,23 @@
                 catch (e) { s.title = prev; }
             },
 
+            /* Hapus session: modal konfirmasi web + toast (menggantikan confirm/alert browser) */
             async removeSession(id) {
                 this.rowMenu = null;
-                if (!confirm('Hapus session ini? Tindakan ini tidak dapat dibatalkan.')) return;
+                const ok = await paConfirm({ message: window.__chatI18n.deleteConfirm });
+                if (!ok) return;
+
                 try { await this.api(this.url(this.urls.destroy, id), 'DELETE'); }
-                catch (e) { alert('Gagal menghapus session.'); return; }
+                catch (e) { paToast(window.__chatI18n.deleteFailed, 'error'); return; }
+
                 this.sessions = this.sessions.filter(s => s.id !== id);
-                if (id === this.currentId) window.location.href = this.urls.index;
+                paToast(window.PA_UI ? PA_UI.deleted : 'OK', 'success');
+                if (id === this.currentId) setTimeout(() => { window.location.href = this.urls.index; }, 700);
             },
         };
     }
 </script>
+
+@include('partials.ui-feedback')
 </body>
 </html>

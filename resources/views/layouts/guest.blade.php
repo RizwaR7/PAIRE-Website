@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
@@ -174,10 +174,13 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
                     </svg>
-                    <span class="hidden sm:inline">Back to Website</span>
+                    <span class="hidden sm:inline">{{ __('auth.back_to_website') }}</span>
                 </a>
 
                 {{-- Toggle Theme --}}
+                {{-- Language Switcher (IDN/ENG) --}}
+                @include('partials.language-switcher')
+
                 <button type="button" id="theme-toggle"
                         class="p-2 rounded-full border border-gray-200 dark:border-navy-800
                                bg-white/80 dark:bg-navy-900/80 backdrop-blur-sm
@@ -204,12 +207,12 @@
             <div class="hidden lg:block w-1/2 max-w-lg animate-fade-in-up">
                 <h1 class="font-display font-bold text-5xl xl:text-6xl leading-[1.15] mb-6
                            text-navy-900 dark:text-white transition-colors duration-300">
-                    Wawancara Cerdas.<br>
-                    User Story Otomatis.<br>
-                    Riset Lebih Cepat.
+                    {{ __('auth.panel_title_line1') }}<br>
+                    {{ __('auth.panel_title_line2') }}<br>
+                    {{ __('auth.panel_title_line3') }}
                 </h1>
                 <p class="text-lg text-gray-600 dark:text-gray-300 transition-colors duration-300">
-                    PAIRE mensimulasikan wawancara dengan persona agent, mengekstrak kebutuhan, dan menghasilkan user story — semua otomatis, semua terukur.
+                    {{ __('auth.panel_desc') }}
                 </p>
             </div>
 
@@ -226,7 +229,7 @@
         {{-- Footer --}}
         <footer class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mt-auto">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            Sistem aktif · v1.0
+            {{ __('auth.footer_status') }} · v1.0
         </footer>
     </div>
 

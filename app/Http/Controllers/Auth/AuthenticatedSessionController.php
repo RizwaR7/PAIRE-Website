@@ -28,7 +28,16 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        // Admin SELALU ke dashboard admin. Tidak memakai intended(), karena
+        // intended() bisa membawa URL user (mis. /dashboard) yang tersimpan
+        // di session sebelum login.
+        if ($request->user()->role === 'admin') {
+            $request->session()->forget('url.intended');
+
+            return redirect()->route('admin.dashboard');
+        }
+
+        return redirect()->intended(route('home', absolute: false));
     }
 
     /**

@@ -11,7 +11,22 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        //
+        $middleware->alias([
+            'admin' => \App\Http\Middleware\IsAdmin::class,
+        ]);
+
+        // Jika sudah login lalu membuka /login atau /register lagi:
+        // admin ke dashboard admin, user biasa ke halaman utama.
+        $middleware->redirectUsersTo(function (\Illuminate\Http\Request $request) {
+            return $request->user()?->role === 'admin'
+                ? route('admin.dashboard')
+                : route('home');
+        });
+
+        // SetLocale: baca session('locale') di setiap request web
+        $middleware->web(append: [
+            \App\Http\Middleware\SetLocale::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

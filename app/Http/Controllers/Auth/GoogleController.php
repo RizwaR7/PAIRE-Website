@@ -59,6 +59,12 @@ class GoogleController extends Controller
 
         Auth::login($user, remember: true);
 
+        // Cek jika user adalah admin, arahkan ke admin dashboard
+        if ($user->role === 'admin') {
+            return redirect()->intended(route('admin.dashboard'));
+        }
+
+        // Arahkan user biasa ke root (/)
         return redirect()->intended('/');
     }
 }

@@ -1,33 +1,129 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800">{{ $persona->name }}</h2>
-    </x-slot>
+@extends('layouts.dashboard')
 
-    <div class="py-12">
-        <div class="max-w-4xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                <p class="text-gray-600 mb-4">{{ $persona->description }}</p>
+@section('header', __('persona.detail'))
 
-                <h3 class="font-semibold text-lg mb-2">Identitas</h3>
-                <ul class="list-disc ml-6 mb-4">
-                    <li>Nama: {{ $personaData['identity']['name'] ?? '-' }}</li>
-                    <li>Usia: {{ $personaData['identity']['age'] ?? '-' }}</li>
-                    <li>Gender: {{ $personaData['identity']['gender'] ?? '-' }}</li>
-                    <li>Pekerjaan: {{ $personaData['identity']['occupation'] ?? '-' }}</li>
-                </ul>
+@section('content')
+<div class="max-w-4xl mx-auto space-y-6">
 
-                <h3 class="font-semibold text-lg mb-2">Background</h3>
-                <p class="mb-4">{{ $personaData['background']['experience'] ?? '-' }}</p>
-
-                <h3 class="font-semibold text-lg mb-2">Goals</h3>
-                <ul class="list-disc ml-6 mb-4">
-                    @foreach ($personaData['goals'] ?? [] as $g)
-                        <li>{{ $g }}</li>
-                    @endforeach
-                </ul>
-
-                <a href="{{ route('personas.index') }}" class="text-blue-500">← Kembali</a>
+    {{-- Header Card --}}
+    <div class="pa-surface rounded-2xl p-6 border pa-border shadow-sm">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="min-w-0">
+                <h2 class="text-2xl font-bold pa-text">{{ $persona->name }}</h2>
+                <p class="text-sm pa-muted mt-1">{{ $persona->description }}</p>
+            </div>
+            <div class="flex gap-2 shrink-0">
+                <a href="{{ route('sessions.index') }}?persona_id={{ $persona->id }}"
+                   class="px-5 py-2.5 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow transition">
+                    {{ __('persona.start_chat') }}
+                </a>
+                <a href="{{ route('personas.index') }}"
+                   class="px-5 py-2.5 rounded-xl border border-gray-300 dark:border-navy-700 text-sm font-medium pa-muted hover:bg-gray-100 dark:hover:bg-navy-800 transition">
+                    {{ __('persona.back') }}
+                </a>
             </div>
         </div>
     </div>
-</x-app-layout>
+
+    {{-- Identity --}}
+    @if(!empty($personaData['identity']))
+        <div class="light-zone pa-surface rounded-2xl p-6 border pa-border shadow-sm">
+            <h3 class="font-bold pa-text mb-4">{{ __('persona.section_identity') }}</h3>
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div>
+                    <dt class="text-xs font-semibold pa-muted uppercase tracking-wider">{{ __('persona.label_name') }}</dt>
+                    <dd class="pa-text">{{ $personaData['identity']['name'] ?? '-' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold pa-muted uppercase tracking-wider">{{ __('persona.label_age') }}</dt>
+                    <dd class="pa-text">{{ $personaData['identity']['age'] ?? '-' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold pa-muted uppercase tracking-wider">{{ __('persona.label_gender') }}</dt>
+                    <dd class="pa-text">{{ $personaData['identity']['gender'] ?? '-' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs font-semibold pa-muted uppercase tracking-wider">{{ __('persona.label_occupation') }}</dt>
+                    <dd class="pa-text">{{ $personaData['identity']['occupation'] ?? '-' }}</dd>
+                </div>
+            </dl>
+        </div>
+    @endif
+
+    {{-- Background --}}
+    @if(!empty($personaData['background']['experience']))
+        <div class="light-zone pa-surface rounded-2xl p-6 border pa-border shadow-sm">
+            <h3 class="font-bold pa-text mb-3">{{ __('persona.section_background') }}</h3>
+            <p class="text-sm pa-muted leading-relaxed whitespace-pre-wrap">{{ $personaData['background']['experience'] }}</p>
+        </div>
+    @endif
+
+    {{-- Story --}}
+    @if(!empty($personaData['story']))
+        <div class="light-zone pa-surface rounded-2xl p-6 border pa-border shadow-sm">
+            <h3 class="font-bold pa-text mb-3">{{ __('persona.section_story') }}</h3>
+            <p class="text-sm pa-muted leading-relaxed whitespace-pre-wrap">{{ $personaData['story'] }}</p>
+        </div>
+    @endif
+
+    {{-- List Sections --}}
+    @foreach([
+        'goals' => 'section_goals',
+        'beliefs' => 'section_beliefs',
+        'expertise' => 'section_expertise',
+        'pain_points' => 'section_pain_points',
+        'personality' => 'section_personality',
+        'behavior_rules' => 'section_behavior_rules',
+    ] as $key => $labelKey)
+        @if(!empty($personaData[$key]) && is_array($personaData[$key]))
+            <div class="light-zone pa-surface rounded-2xl p-6 border pa-border shadow-sm">
+                <h3 class="font-bold pa-text mb-3">{{ __('persona.' . $labelKey) }}</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-sm pa-muted">
+                    @foreach($personaData[$key] as $v)
+                        <li>{{ $v }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+    @endforeach
+
+    {{-- Stakeholder --}}
+    @if(!empty($personaData['stakeholder']))
+        <div class="light-zone pa-surface rounded-2xl p-6 border pa-border shadow-sm">
+            <h3 class="font-bold pa-text mb-3">{{ __('persona.section_stakeholder') }}</h3>
+            <dl class="space-y-3 text-sm">
+                @foreach($personaData['stakeholder'] as $k => $v)
+                    <div>
+                        <dt class="text-xs font-semibold pa-muted uppercase tracking-wider capitalize">{{ str_replace('_', ' ', $k) }}</dt>
+                        @if(is_array($v))
+                            <dd>
+                                <ul class="list-disc pl-5 space-y-1 pa-text">
+                                    @foreach($v as $item)<li>{{ $item }}</li>@endforeach
+                                </ul>
+                            </dd>
+                        @else
+                            <dd class="pa-text whitespace-pre-wrap">{{ $v }}</dd>
+                        @endif
+                    </div>
+                @endforeach
+            </dl>
+        </div>
+    @endif
+
+    {{-- Communication Style --}}
+    @if(!empty($personaData['communication_style']))
+        <div class="light-zone pa-surface rounded-2xl p-6 border pa-border shadow-sm">
+            <h3 class="font-bold pa-text mb-3">{{ __('persona.section_communication_style') }}</h3>
+            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                @foreach($personaData['communication_style'] as $k => $v)
+                    <div>
+                        <dt class="text-xs font-semibold pa-muted uppercase tracking-wider capitalize">{{ str_replace('_', ' ', $k) }}</dt>
+                        <dd class="pa-text">{{ $v }}</dd>
+                    </div>
+                @endforeach
+            </dl>
+        </div>
+    @endif
+
+</div>
+@endsection
