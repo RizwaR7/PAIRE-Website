@@ -5,9 +5,11 @@ use App\Http\Controllers\ChatController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ChatSessionController;
 use App\Http\Controllers\PersonaController;
+use App\Http\Controllers\PersonaPreviewController;
 use App\Http\Controllers\UserStoryController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectKnowledgeController;
 use App\Http\Controllers\Auth\GoogleController;
 use Illuminate\Support\Facades\Route;
 
@@ -72,6 +74,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Personas
     Route::get('/personas', [PersonaController::class, 'index'])->name('personas.index');
+    Route::post('/personas/translate', [PersonaController::class, 'translate'])->name('personas.translate');
+    Route::get('/personas/preview', [PersonaPreviewController::class, 'index'])->name('personas.preview');
     Route::get('/personas/{id}', [PersonaController::class, 'show'])->name('personas.show');
 
     // User Story
@@ -86,10 +90,18 @@ Route::middleware(['auth'])->group(function () {
     // ============================================================
     Route::prefix('projects')->name('projects.')->group(function () {
         Route::get('/', [ProjectController::class, 'index'])->name('index');
+        Route::get('/create', [ProjectController::class, 'create'])->name('create');
         Route::post('/', [ProjectController::class, 'store'])->name('store');
         Route::get('/{project}', [ProjectController::class, 'show'])->name('show');
+        Route::get('/{project}/edit', [ProjectController::class, 'edit'])->name('edit');
         Route::patch('/{project}', [ProjectController::class, 'update'])->name('update');
         Route::delete('/{project}', [ProjectController::class, 'destroy'])->name('destroy');
+
+        // Knowledge milik project (unggah, daftar/status, hapus)
+        Route::get('/{project}/knowledge', [ProjectKnowledgeController::class, 'index'])->name('knowledge.index');
+        Route::post('/{project}/knowledge', [ProjectKnowledgeController::class, 'store'])->name('knowledge.store');
+        Route::delete('/{project}/knowledge/{document}', [ProjectKnowledgeController::class, 'destroy'])
+            ->whereNumber('document')->name('knowledge.destroy');
     });
 
     // Export PDF
@@ -160,8 +172,12 @@ Route::middleware(['auth'])->group(function () {
                 ->name('show');
             Route::post('/', [\App\Http\Controllers\Admin\PersonaController::class, 'store'])
                 ->name('store');
+            Route::patch('/{id}/domain', [\App\Http\Controllers\Admin\PersonaController::class, 'updateDomain'])
+                ->name('domain');
             Route::delete('/{id}', [\App\Http\Controllers\Admin\PersonaController::class, 'destroy'])
                 ->name('destroy');
+            Route::post('/translate', [\App\Http\Controllers\Admin\PersonaController::class, 'translate'])
+                ->name('translate');
         });
 
         // Knowledge Base Management

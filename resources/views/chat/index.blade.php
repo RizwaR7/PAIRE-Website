@@ -201,6 +201,36 @@
             padding: .3rem .75rem; border-radius: 9999px; font-size: .75rem; font-weight: 600;
             background: var(--hover); color: var(--accent); border: 1px solid var(--border);
         }
+
+        /* ===== Dropdown persona kustom + kartu detail ===== */
+        .dd-btn {
+            display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%;
+            padding: .5rem .75rem; border-radius: .6rem; font-size: .8125rem; font-weight: 600; text-align: left;
+            background: var(--surface); color: var(--text-main); border: 1px solid var(--border);
+        }
+        .dd-btn:disabled { opacity: .5; cursor: not-allowed; }
+        .dd-list {
+            position: absolute; left: 0; right: 0; top: 100%; margin-top: .25rem; z-index: 30;
+            max-height: 14rem; overflow-y: auto; border-radius: .75rem; padding: .25rem;
+        }
+        .dd-item {
+            display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%;
+            padding: .45rem .6rem; border-radius: .5rem; font-size: .8125rem; text-align: left; color: var(--text-main);
+        }
+        .dd-item:hover, .dd-item.is-hover { background: var(--hover); }
+        .dd-item.is-on { font-weight: 700; color: var(--accent); }
+        .help-card {
+            position: fixed; z-index: 120; width: 20rem; max-width: calc(100vw - 1rem);
+            max-height: calc(100vh - 1.5rem); overflow-y: auto;
+            padding: .85rem 1rem; border-radius: 1rem;
+        }
+        .help-pop {
+            position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: .5rem; z-index: 30;
+            padding: .75rem .9rem; border-radius: .9rem; pointer-events: none;
+        }
+        .kv-row { display: flex; gap: .5rem; font-size: .75rem; line-height: 1.45; }
+        .kv-row dt { flex: 0 0 6.5rem; color: var(--text-muted); }
+        .kv-row dd { flex: 1; color: var(--text-main); }
     </style>
 </head>
 <body class="pa-bg pa-text font-sans antialiased overflow-hidden">
@@ -226,18 +256,24 @@
         'currentId' => $current?->getKey(),
         'personaId' => $current?->persona_id ?? optional($personas->first())['id'] ?? null,
         'topology'  => $current?->topology ?? 't1',
+        'language'  => $current?->chatLanguage() ?? ($isEn ? 'en' : 'id'),
+        'uiLanguage' => $isEn ? 'en' : 'id',
         'personas'  => $personas->values(),
         'projects'  => $projectList->map(fn ($p) => [
             'id'          => data_get($p, 'id'),
             'name'        => data_get($p, 'name'),
             'description' => data_get($p, 'description'),
+            'domain'      => data_get($p, 'domain'),
         ])->values(),
+        'domainLabels' => collect(config('domains.list'))->mapWithKeys(fn ($d) => [$d => __('domains.labels.' . $d)])->all(),
+        'unspecifiedDomain' => config('domains.unspecified'),
         'preselectProject' => (int) request('project', 0),
         'sessions'  => $sessions->map(fn ($s) => [
             'id'         => $s->getKey(),
             'title'      => $s->title,
             'is_pinned'  => (bool) $s->is_pinned,
             'project_id' => $s->project_id ?? null,
+            'language'   => $s->chatLanguage(),
             'ts'         => $s->updated_at->timestamp * 1000,
         ])->values(),
         'ui' => [
@@ -252,6 +288,7 @@
         ])->values(),
         'urls' => [
             'index'   => route('sessions.index'),
+            'createProject' => route('projects.create', ['from' => 'chat']),
             'store'   => route('sessions.store'),
             'show'    => route('sessions.show', '__ID__'),
             'send'    => route('sessions.messages.store', '__ID__'),
@@ -259,7 +296,9 @@
             'rename'  => route('sessions.rename', '__ID__'),
             'destroy' => route('sessions.destroy', '__ID__'),
             'export'  => route('sessions.export', '__ID__'),
+            'personaPreview' => route('personas.preview'),
         ],
+        'help' => trans('setup_help'),
     ];
 @endphp
 
@@ -429,7 +468,7 @@
                     <span class="chip hidden sm:inline-block max-w-[10rem] truncate" x-text="'📁 ' + currentProject.name"></span>
                 </template>
                 <template x-if="currentId">
-                    <span class="chip" x-text="personaName + ' · ' + topology.toUpperCase()"></span>
+                    <span class="chip" x-text="personaName + ' · ' + topology.toUpperCase() + ' · ' + language.toUpperCase()"></span>
                 </template>
 
                 {{-- Language Switcher (IDN/ENG) --}}
@@ -567,19 +606,14 @@
                     <p x-show="!projects.length" class="mt-1.5 ml-6 text-xs pa-muted">{{ $L('Belum ada project.', 'No projects yet.') }}</p>
                 </label>
 
-                {{-- Project baru --}}
-                <label class="opt-card" :class="setup.project_mode === 'new' && 'is-on'">
+                {{-- Project baru: diarahkan ke halaman create project yang lengkap (domain, tujuan, knowledge) --}}
+                <a :href="urls.createProject" class="opt-card block" style="text-decoration:none">
                     <span class="flex items-center gap-2.5 text-sm font-semibold pa-text">
-                        <input type="radio" value="new" x-model="setup.project_mode" style="accent-color: var(--accent)">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
                         {{ $L('Buat Project Baru', 'Create a New Project') }}
                     </span>
-                    <div x-show="setup.project_mode === 'new'" x-cloak class="mt-2.5 space-y-2">
-                        <input type="text" maxlength="100" x-model="setup.new_project_name" class="rename-input"
-                               placeholder="{{ $L('Nama project', 'Project name') }}">
-                        <textarea rows="2" maxlength="500" x-model="setup.new_project_description" class="rename-input resize-none"
-                                  placeholder="{{ $L('Deskripsi (opsional)', 'Description (optional)') }}"></textarea>
-                    </div>
-                </label>
+                    <span class="block mt-1 ml-6 text-xs pa-muted">{{ $L('Anda akan diarahkan ke halaman pembuatan project (domain, tujuan, knowledge).', 'You will be taken to the project creation page (domain, goal, knowledge).') }}</span>
+                </a>
             </div>
 
             {{-- ===== DETAIL SESSION ===== --}}
@@ -590,25 +624,85 @@
                    @keydown.enter.prevent="submitSetup()">
 
             <label class="block text-sm font-medium pa-text mb-1.5">{{ __('chat.setup_persona_label') }}</label>
-            <select x-model.number="setup.persona_id" class="persona-select w-full mb-1" :disabled="!personas.length">
-                <template x-for="p in personas" :key="p.id">
-                    <option :value="p.id" x-text="p.name"></option>
-                </template>
-            </select>
-            <p x-show="!personas.length" class="text-xs text-red-500 mb-3">{{ __('chat.setup_no_persona') }}</p>
+            {{-- Dropdown kustom: kursor di atas nama persona menampilkan deskripsi & identitasnya --}}
+            <div class="relative mb-1" @click.outside="personaOpen = false; hoverPersonaId = null"
+                 @keydown.escape.stop="personaOpen = false; hoverPersonaId = null">
+                <button type="button" class="dd-btn" :disabled="!availablePersonas.length"
+                        @click="togglePersonaList()" aria-haspopup="listbox" :aria-expanded="personaOpen">
+                    <span class="truncate" x-text="selectedPersona ? selectedPersona.name : '—'"></span>
+                    <svg class="w-4 h-4 shrink-0 pa-muted transition-transform" :class="personaOpen && 'rotate-180'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div x-show="personaOpen" x-cloak class="dd-list pop" role="listbox" @mouseleave="scheduleHidePersona()">
+                    <template x-for="p in availablePersonas" :key="p.id">
+                        <button type="button" role="option" class="dd-item"
+                                :class="[p.id === setup.persona_id && 'is-on', hoverPersonaId === p.id && 'is-hover']"
+                                :aria-selected="p.id === setup.persona_id"
+                                @mouseenter="showPersonaCard(p, $event)" @focus="showPersonaCard(p, $event)"
+                                @click="pickPersona(p)">
+                            <span class="truncate" x-text="p.name"></span>
+                            <svg x-show="p.id === setup.persona_id" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                        </button>
+                    </template>
+                </div>
+            </div>
+            {{-- Ringkasan persona terpilih (juga untuk layar sentuh yang tidak punya hover) --}}
+            <p x-show="selectedPreview && selectedPreview.description" x-cloak
+               class="text-xs pa-muted mb-1 line-clamp-2" x-text="selectedPreview ? selectedPreview.description : ''"></p>
+            <p x-show="personaFilterActive" x-cloak class="text-xs pa-muted mb-1">
+                {{ __('domains.persona_filtered_hint') }} <strong x-text="domainLabels[setupProjectDomain] || setupProjectDomain"></strong>.
+            </p>
+            <p x-show="!availablePersonas.length" class="text-xs text-red-500 mb-3">{{ __('chat.setup_no_persona') }}</p>
             <div class="mb-4"></div>
 
             <label class="block text-sm font-medium pa-text mb-1.5">{{ __('chat.setup_topology_label') }}</label>
-            <div class="grid grid-cols-3 gap-2 mb-6">
-                <template x-for="t in ['t1','t2','t3']" :key="t">
-                    <button type="button" @click="setup.topology = t"
+            <p class="text-xs pa-muted mb-2 leading-relaxed" x-text="help.topology.intro"></p>
+            <div class="relative mb-4">
+                {{-- Kartu penjelasan: muncul saat kursor/fokus berada di salah satu pilihan --}}
+                <div x-show="topoHover" x-cloak x-transition.opacity.duration.120ms class="help-pop pop" role="tooltip">
+                    <template x-if="topoHover">
+                        <div>
+                            <p class="text-sm font-bold pa-text">
+                                <span x-text="topoHover.toUpperCase()"></span> — <span x-text="help.topology.items[topoHover].name"></span>
+                            </p>
+                            <p class="text-xs pa-muted mt-1 leading-relaxed" x-text="help.topology.items[topoHover].desc"></p>
+                            <p class="text-xs pa-text mt-1.5 leading-relaxed">
+                                <strong x-text="help.topology.best_label"></strong>
+                                <span x-text="help.topology.items[topoHover].best"></span>
+                            </p>
+                        </div>
+                    </template>
+                </div>
+
+                {{-- Kartu hanya terkait tombol: keluar dari deretan tombol (atas, bawah, samping) = kartu hilang --}}
+                <div class="grid grid-cols-3 gap-2" @mouseleave="topoHover = null">
+                    <template x-for="t in ['t1','t2','t3']" :key="t">
+                        <button type="button" @click="setup.topology = t"
+                                @mouseenter="topoHover = t" @focus="topoHover = t" @blur="topoHover = null"
+                                class="py-2 px-1 rounded-xl text-sm font-semibold border transition-colors"
+                                :style="setup.topology === t
+                                    ? 'background: var(--accent); color: var(--page-bg); border-color: var(--accent)'
+                                    : 'background: var(--surface); color: var(--text-main); border-color: var(--border)'">
+                            <span class="block" x-text="t.toUpperCase()"></span>
+                            <span class="block text-[10px] font-normal leading-tight opacity-80" x-text="help.topology.items[t].name"></span>
+                        </button>
+                    </template>
+                </div>
+                <p class="mt-2 text-xs pa-muted leading-relaxed" x-text="help.topology.items[setup.topology].desc"></p>
+                <p class="mt-1 text-[11px] pa-muted opacity-70" x-text="help.topology.hint"></p>
+            </div>
+
+            <label class="block text-sm font-medium pa-text mb-1.5">{{ $L('Bahasa percakapan', 'Conversation language') }}</label>
+            <div class="grid grid-cols-2 gap-2 mb-1">
+                <template x-for="l in [{c:'id',n:'Bahasa Indonesia'},{c:'en',n:'English'}]" :key="l.c">
+                    <button type="button" @click="setup.language = l.c"
                             class="py-2.5 rounded-xl text-sm font-semibold border transition-colors"
-                            :style="setup.topology === t
+                            :style="setup.language === l.c
                                 ? 'background: var(--accent); color: var(--page-bg); border-color: var(--accent)'
                                 : 'background: var(--surface); color: var(--text-main); border-color: var(--border)'"
-                            x-text="t.toUpperCase()"></button>
+                            x-text="l.n"></button>
                 </template>
             </div>
+            <p class="text-xs pa-muted mb-6">{{ $L('Persona akan menjawab dalam bahasa ini, apa pun bahasa pertanyaan Anda. Tidak bisa diubah setelah session dibuat.', 'The persona answers in this language whatever language you ask in. It cannot be changed after the session is created.') }}</p>
 
             <div class="flex justify-end gap-2">
                 <button type="button" @click="showSetup = false"
@@ -620,6 +714,46 @@
                 </button>
             </div>
         </div>
+    </div>
+
+    {{-- Kartu detail persona (muncul di samping daftar saat kursor di atas nama persona) --}}
+    <div x-show="personaOpen && hoverPersona" x-cloak x-transition.opacity.duration.100ms
+         class="help-card pop" :style="personaCardStyle" role="tooltip"
+         @mouseenter="cancelHidePersona()" @mouseleave="scheduleHidePersona()" @click.stop>
+        <template x-if="hoverPersona">
+            <div>
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-sm font-bold pa-text" x-text="hoverPersona.name"></p>
+                    <span x-show="hoverPersona.domain && domainLabels[hoverPersona.domain]" x-cloak class="chip shrink-0"
+                          x-text="domainLabels[hoverPersona.domain]"></span>
+                </div>
+
+                <template x-if="!previewsLoaded && previewsLoading">
+                    <p class="text-xs pa-muted mt-2" x-text="help.persona.loading"></p>
+                </template>
+
+                <template x-if="previewsLoaded || !previewsLoading">
+                    <div>
+                        <p class="sec-title mt-3 mb-1.5" x-text="help.persona.description"></p>
+                        <p class="text-xs pa-text leading-relaxed whitespace-pre-line"
+                           x-text="(hoverPreview && hoverPreview.description) || help.persona.no_description"></p>
+
+                        <p class="sec-title mt-3 mb-1.5" x-text="help.persona.identity"></p>
+                        <template x-if="hoverPreview && hoverPreview.identity && hoverPreview.identity.length">
+                            <dl class="space-y-1">
+                                <template x-for="row in hoverPreview.identity" :key="row.label">
+                                    <div class="kv-row"><dt x-text="row.label"></dt><dd x-text="row.value"></dd></div>
+                                </template>
+                            </dl>
+                        </template>
+                        <p x-show="!hoverPreview || !hoverPreview.identity || !hoverPreview.identity.length" x-cloak
+                           class="text-xs pa-muted" x-text="help.persona.no_identity"></p>
+
+                        <p x-show="previewsPending" x-cloak class="text-[11px] pa-muted mt-2 opacity-80" x-text="help.persona.translating"></p>
+                    </div>
+                </template>
+            </div>
+        </template>
     </div>
 
     {{-- ═════════════ MODAL KONFIRMASI: CHAT TANPA PROJECT ═════════════ --}}
@@ -732,15 +866,22 @@
             // Pop-up pengaturan session
             showSetup: false, pendingText: '', confirmNoProject: false,
             setup: {
-                title: '', persona_id: null, topology: 't1',
+                title: '', persona_id: null, topology: 't1', language: 'id',
                 project_mode: 'none', project_id: null,
                 new_project_name: '', new_project_description: '',
             },
+
+            // Bantuan di pop-up: dropdown persona + kartu detail, penjelasan topologi
+            personaOpen: false, hoverPersonaId: null, personaCardStyle: '', personaHideTimer: null,
+            previews: {}, previewsLoaded: false, previewsLoading: false, previewsPending: false,
+            topoHover: null,
 
             // Sidebar: project yang sedang terbuka { [id]: true }
             expanded: {},
 
             boot() {
+                this.$watch('setup.project_id', () => this.syncPersona());
+                this.$watch('setup.project_mode', () => this.syncPersona());
                 try { this.expanded = JSON.parse(localStorage.getItem('pa_proj_open') || '{}') || {}; } catch (_) { this.expanded = {}; }
                 const cur = this.sessions.find(s => s.id === this.currentId);
                 if (cur && cur.project_id) this.expanded[cur.project_id] = true;
@@ -820,6 +961,7 @@
 
             closeAll() {
                 if (this.confirmNoProject) { this.confirmNoProject = false; return; }
+                if (this.personaOpen) { this.personaOpen = false; this.hoverPersonaId = null; return; }
                 this.menuOpen = false; this.userOpen = false; this.morePopup = false;
                 this.rowMenu = null; this.showSetup = false;
             },
@@ -865,10 +1007,14 @@
                     title: text.replace(/\s+/g, ' ').slice(0, 50),
                     persona_id: this.personaId ?? (this.personas[0] ? this.personas[0].id : null),
                     topology: this.topology || 't1',
+                    language: this.uiLanguage || 'id',
                     project_mode: pre ? 'existing' : 'none',
                     project_id: pre ? pre.id : null,
                     new_project_name: '', new_project_description: '',
                 };
+                this.syncPersona();
+                this.personaOpen = false; this.hoverPersonaId = null; this.topoHover = null;
+                this.loadPreviews();
                 this.showSetup = true;
             },
 
@@ -876,6 +1022,87 @@
             ensureProject() {
                 if (this.setup.project_mode === 'existing' && !this.setup.project_id && this.projects.length) {
                     this.setup.project_id = this.projects[0].id;
+                }
+            },
+
+            /* Domain project yang sedang dipilih di pop-up (null = tanpa project / domain tidak ditentukan) */
+            get setupProjectDomain() {
+                if (this.setup.project_mode !== 'existing') return null;
+                const p = this.projects.find(x => x.id === this.setup.project_id);
+                const d = p ? (p.domain || null) : null;
+                return d && d !== this.unspecifiedDomain ? d : null;
+            },
+            get personaFilterActive() { return !!this.setupProjectDomain; },
+
+            /* Persona yang cocok: domain sama, atau persona tanpa domain. Tanpa filter = semua. */
+            get availablePersonas() {
+                const d = this.setupProjectDomain;
+                if (!d) return this.personas;
+                return this.personas.filter(p => !p.domain || p.domain === d);
+            },
+
+            /* ===== Dropdown persona + kartu detail ===== */
+            get selectedPersona() { return this.personas.find(p => p.id === this.setup.persona_id) || null; },
+            get hoverPersona() { return this.personas.find(p => p.id === this.hoverPersonaId) || null; },
+            previewOf(id) { return this.previews[id] || null; },
+            get selectedPreview() { return this.previewOf(this.setup.persona_id); },
+            get hoverPreview() { return this.previewOf(this.hoverPersonaId); },
+
+            togglePersonaList() {
+                this.personaOpen = !this.personaOpen;
+                this.hoverPersonaId = null;
+                if (this.personaOpen) this.loadPreviews();
+            },
+            pickPersona(p) {
+                this.setup.persona_id = p.id;
+                this.personaOpen = false;
+                this.hoverPersonaId = null;
+            },
+
+            /* Kartu tetap "solid" selama kursor berada di nama persona ATAU di kartunya; hilang setelah jeda singkat
+               bila kursor di luar keduanya (jeda memberi waktu kursor menyeberangi celah antara daftar dan kartu). */
+            scheduleHidePersona() {
+                clearTimeout(this.personaHideTimer);
+                this.personaHideTimer = setTimeout(() => { this.hoverPersonaId = null; }, 200);
+            },
+            cancelHidePersona() { clearTimeout(this.personaHideTimer); },
+
+            /* Posisi kartu: di kanan daftar bila muat, kalau tidak di kiri, kalau tidak di bawah layar penuh. */
+            showPersonaCard(p, e) {
+                this.cancelHidePersona();
+                this.hoverPersonaId = p.id;
+                const item = e.currentTarget.getBoundingClientRect();
+                const list = e.currentTarget.parentElement.getBoundingClientRect();
+                const W = 320, gap = 8, vw = window.innerWidth, vh = window.innerHeight;
+
+                if (vw - list.right >= W + gap + 8)      this.personaCardStyle = `left:${list.right + gap}px; top:.75rem`;
+                else if (list.left >= W + gap + 8)       this.personaCardStyle = `left:${list.left - gap - W}px; top:.75rem`;
+                else                                     this.personaCardStyle = 'left:.5rem; right:.5rem; bottom:.5rem; width:auto';
+            },
+
+            /* Ambil deskripsi + identitas semua persona sekali (bahasa antarmuka), dari database / cache terjemahan. */
+            async loadPreviews() {
+                if (this.previewsLoaded || this.previewsLoading) return;
+                this.previewsLoading = true;
+                try {
+                    const res = await fetch(this.urls.personaPreview + '?lang=' + encodeURIComponent(this.uiLanguage), {
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    if (res.ok) {
+                        const j = await res.json();
+                        this.previews = j.personas || {};
+                        this.previewsPending = !!j.pending;
+                        this.previewsLoaded = !j.pending;     // masih diterjemahkan -> coba lagi saat pop-up dibuka berikutnya
+                    }
+                } catch (_) { /* kartu tetap tampil tanpa detail */ }
+                finally { this.previewsLoading = false; }
+            },
+
+            /* Jaga persona terpilih tetap valid saat project berganti */
+            syncPersona() {
+                const list = this.availablePersonas;
+                if (!list.some(p => p.id === this.setup.persona_id)) {
+                    this.setup.persona_id = list[0] ? list[0].id : null;
                 }
             },
 
@@ -904,6 +1131,7 @@
                 this.showSetup = false;
                 this.personaId = this.setup.persona_id;
                 this.topology = this.setup.topology;
+                this.language = this.setup.language || 'id';
                 this.deliver(this.pendingText);
             },
 
@@ -924,6 +1152,7 @@
                             title: this.setup.title.trim(),
                             persona_id: this.personaId,
                             topology: this.topology,
+                            language: this.language,
                             project_id: mode === 'existing' ? this.setup.project_id : null,
                             new_project_name: mode === 'new' ? this.setup.new_project_name.trim() : null,
                             new_project_description: mode === 'new' ? (this.setup.new_project_description.trim() || null) : null,

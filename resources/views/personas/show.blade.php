@@ -11,6 +11,12 @@
             <div class="min-w-0">
                 <h2 class="text-2xl font-bold pa-text">{{ $persona->name }}</h2>
                 <p class="text-sm pa-muted mt-1">{{ $persona->description }}</p>
+                @if (!empty($translated))
+                    <p class="text-[11px] pa-muted mt-1 italic">{{ app()->getLocale() === 'en' ? 'Automatically translated for display. The persona itself is unchanged.' : 'Diterjemahkan otomatis untuk tampilan. Persona aslinya tidak berubah.' }}</p>
+                @endif
+                @if (!empty($persona->domain))
+                    <span class="inline-block mt-2 text-[11px] font-semibold px-2 py-0.5 rounded-full border pa-border pa-muted">{{ __('domains.labels.' . $persona->domain) }}</span>
+                @endif
             </div>
             <div class="flex gap-2 shrink-0">
                 <a href="{{ route('sessions.index') }}?persona_id={{ $persona->id }}"
@@ -94,7 +100,7 @@
             <dl class="space-y-3 text-sm">
                 @foreach($personaData['stakeholder'] as $k => $v)
                     <div>
-                        <dt class="text-xs font-semibold pa-muted uppercase tracking-wider capitalize">{{ str_replace('_', ' ', $k) }}</dt>
+                        <dt class="text-xs font-semibold pa-muted uppercase tracking-wider">{{ str_replace('_', ' ', $k) }}</dt>
                         @if(is_array($v))
                             <dd>
                                 <ul class="list-disc pl-5 space-y-1 pa-text">
@@ -117,7 +123,7 @@
             <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                 @foreach($personaData['communication_style'] as $k => $v)
                     <div>
-                        <dt class="text-xs font-semibold pa-muted uppercase tracking-wider capitalize">{{ str_replace('_', ' ', $k) }}</dt>
+                        <dt class="text-xs font-semibold pa-muted uppercase tracking-wider">{{ str_replace('_', ' ', $k) }}</dt>
                         <dd class="pa-text">{{ $v }}</dd>
                     </div>
                 @endforeach

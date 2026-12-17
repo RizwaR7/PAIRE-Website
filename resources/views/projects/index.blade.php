@@ -4,14 +4,31 @@
 
 @section('content')
 @php
-    $init = $projects->map(fn ($p) => [
-        'id'             => $p->id,
-        'name'           => $p->name,
-        'description'    => $p->description,
-        'sessions_count' => (int) $p->chat_sessions_count,
-        'updated_human'  => $p->updated_at?->diffForHumans(),
-        'url'            => route('projects.show', $p->id),
-    ])->values();
+    // Catatan di dialog hapus: dokumen privat ikut terhapus, dokumen yang dibagikan tetap di global.
+    $deleteNote = function (array $c) {
+        $private = (int) ($c['private'] ?? 0);
+        $shared  = (int) ($c['shared'] ?? 0);
+        if ($private && $shared) return __('domains.delete_note_both', ['private' => $private, 'shared' => $shared]);
+        if ($private)            return __('domains.delete_note_private', ['private' => $private]);
+        if ($shared)             return __('domains.delete_note_shared', ['shared' => $shared]);
+        return '';
+    };
+
+    $init = $projects->map(function ($p) use ($counts, $deleteNote) {
+        $c = $counts[$p->id] ?? ['private' => 0, 'shared' => 0];
+        return [
+            'id'             => $p->id,
+            'name'           => $p->name,
+            'description'    => $p->description,
+            'domain_label'   => $p->domain ? __('domains.labels.' . $p->domain) : null,
+            'docs'           => $c['private'] + $c['shared'],
+            'delete_note'    => $deleteNote($c),
+            'sessions_count' => (int) $p->chat_sessions_count,
+            'updated_human'  => $p->updated_at?->diffForHumans(),
+            'url'            => route('projects.show', $p->id),
+            'edit_url'       => route('projects.edit', $p->id),
+        ];
+    })->values();
 @endphp
 
 <div x-data="projectList(@js($init))" class="max-w-6xl mx-auto">
@@ -22,10 +39,10 @@
             <h2 class="text-2xl font-display font-bold pa-text">{{ __('projects.title') }}</h2>
             <p class="text-sm pa-muted mt-1 max-w-xl">{{ __('projects.memory_note') }}</p>
         </div>
-        <button type="button" @click="openCreate()"
-                class="shrink-0 px-5 py-2.5 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow transition">
+        <a href="{{ route('projects.create') }}"
+           class="shrink-0 px-5 py-2.5 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow transition">
             + {{ __('projects.new') }}
-        </button>
+        </a>
     </div>
 
     {{-- Kosong --}}
@@ -48,6 +65,10 @@
                     <span class="min-w-0">
                         <span class="block font-bold pa-text truncate" x-text="p.name"></span>
                         <span class="block text-sm pa-muted line-clamp-2 mt-0.5" x-text="p.description || PJ.no_description"></span>
+                        <span class="flex flex-wrap gap-1.5 mt-2">
+                            <span x-show="p.domain_label" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-navy-100 text-navy-800 dark:bg-navy-800 dark:text-navy-200" x-text="p.domain_label"></span>
+                            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border pa-border pa-muted" x-text="PJ.docs_count.replace(':n', p.docs)"></span>
+                        </span>
                     </span>
                 </a>
 
@@ -57,9 +78,12 @@
                         <p class="text-[11px] pa-muted truncate" x-text="PJ.updated_at.replace(':time', p.updated_human || '')"></p>
                     </div>
                     <div class="flex gap-1 shrink-0">
-                        <button type="button" @click="openEdit(p)" class="p-1.5 rounded-lg pa-muted hover:bg-[var(--hover)] transition" :title="PJ.edit">
+                        <a :href="p.url" class="p-1.5 rounded-lg text-navy-700 dark:text-navy-300 hover:bg-[var(--hover)] transition" :title="PJ.detail">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        </a>
+                        <a :href="p.edit_url" class="p-1.5 rounded-lg pa-muted hover:bg-[var(--hover)] transition" :title="PJ.edit">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                        </button>
+                        </a>
                         <button type="button" @click="remove(p)" class="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 transition" :title="PJ.delete">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         </button>
@@ -70,20 +94,18 @@
     </div>
 </div>
 
-@include('projects.partials.form-modal')
-
 <script type="application/json" id="projects-i18n">
 {!! json_encode([
     'sessions_count' => __('projects.sessions_count'),
     'updated_at'     => __('projects.updated_at'),
-    'just_now'       => __('projects.just_now'),
     'no_description' => __('projects.no_description'),
     'edit'           => __('projects.edit'),
+    'detail'         => __('domains.open_detail'),
     'delete'         => __('projects.delete'),
     'delete_confirm' => __('projects.delete_confirm'),
     'delete_failed'  => __('projects.delete_failed'),
+    'docs_count'     => __('domains.docs_count'),
     'destroy_url'    => route('projects.destroy', '__ID__'),
-    'show_url'       => route('projects.show', '__ID__'),
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) !!}
 </script>
 
@@ -94,32 +116,11 @@
         return {
             projects: initial,
 
-            init() {
-                window.addEventListener('project-saved', (e) => {
-                    const p = e.detail && e.detail.project;
-                    if (!p) return;
-                    const found = this.projects.find(x => x.id === p.id);
-                    if (found) {
-                        found.name = p.name;
-                        found.description = p.description;
-                        found.updated_human = PJ.just_now;
-                    } else {
-                        this.projects.unshift({
-                            id: p.id, name: p.name, description: p.description,
-                            sessions_count: 0, updated_human: PJ.just_now,
-                            url: PJ.show_url.replace('__ID__', p.id),
-                        });
-                    }
-                });
-            },
-
-            openCreate() { window.dispatchEvent(new CustomEvent('open-project-form', { detail: {} })); },
-            openEdit(p) { window.dispatchEvent(new CustomEvent('open-project-form', { detail: { project: p } })); },
-
             async remove(p) {
-                const ok = await paConfirm({
-                    message: PJ.delete_confirm.replace(':name', p.name).replace(':n', p.sessions_count),
-                });
+                let message = PJ.delete_confirm.replace(':name', p.name).replace(':n', p.sessions_count);
+                if (p.delete_note) message += '\n\n' + p.delete_note;
+
+                const ok = await paConfirm({ message });
                 if (!ok) return;
 
                 try {

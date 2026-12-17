@@ -647,7 +647,7 @@
 
                 <template x-if="personas.length === 0">
                     <div class="w-full max-w-sm mx-auto rounded-3xl border-2 border-gray-200 dark:border-navy-700 bg-white dark:bg-navy-900 shadow-2xl flex items-center justify-center" style="height: 460px;">
-                        <p class="text-sm pa-muted">Memuat persona...</p>
+                        <p class="text-sm pa-muted">{{ app()->getLocale() === 'en' ? 'Loading personas...' : 'Memuat persona...' }}</p>
                     </div>
                 </template>
 
@@ -689,7 +689,7 @@
                         <div x-show="personas.length > 1" class="flex items-center justify-between mt-6 max-w-sm mx-auto">
                             <button @click="prev()"
                                     class="w-11 h-11 rounded-full bg-white dark:bg-navy-800 border border-gray-300 dark:border-navy-700 shadow-md flex items-center justify-center text-navy-700 dark:text-navy-300 hover:bg-navy-50 dark:hover:bg-navy-700 hover:scale-110 active:scale-95 transition-all"
-                                    title="Sebelumnya">
+                                    title="{{ app()->getLocale() === 'en' ? 'Previous' : 'Sebelumnya' }}">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
                             </button>
 
@@ -703,7 +703,7 @@
 
                             <button @click="next()"
                                     class="w-11 h-11 rounded-full bg-white dark:bg-navy-800 border border-gray-300 dark:border-navy-700 shadow-md flex items-center justify-center text-navy-700 dark:text-navy-300 hover:bg-navy-50 dark:hover:bg-navy-700 hover:scale-110 active:scale-95 transition-all"
-                                    title="Selanjutnya">
+                                    title="{{ app()->getLocale() === 'en' ? 'Next' : 'Selanjutnya' }}">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                             </button>
                         </div>

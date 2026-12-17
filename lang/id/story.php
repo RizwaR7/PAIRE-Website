@@ -12,6 +12,15 @@ return [
     'upload_button_loading' => 'Mengekstrak...',
     'upload_hint' => 'Upload file transkrip PDF yang sudah Anda ekspor dari halaman chat. Sistem akan otomatis mendeteksi Session ID dari PDF.',
 
+    // Filter & pencarian
+    'search_label' => 'Cari',
+    'search_placeholder' => 'Cari judul sesi...',
+    'filter_project' => 'Project',
+    'filter_all' => 'Semua project',
+    'filter_none' => 'Tanpa project',
+    'project_prefix' => 'Project:',
+    'reset' => 'Reset',
+
     // Table
     'table_no' => 'No',
     'table_file' => 'File Ekstrak Transkrip Percakapan',

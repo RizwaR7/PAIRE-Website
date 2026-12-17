@@ -15,6 +15,17 @@
                            placeholder="{{ __('admin.userstory.search_placeholder') }}"
                            class="w-full px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 placeholder-gray-400 text-sm focus:ring-2 focus:ring-navy-500">
                 </div>
+                <div class="w-full md:w-56">
+                    <label class="block text-sm font-medium mb-1.5 text-gray-700">{{ __('admin.chat.col_project') }}</label>
+                    <select x-model="projectId" @change="fetchData(1)"
+                            class="w-full px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm">
+                        <option value="">{{ __('admin.chat.project_all') }}</option>
+                        <template x-for="p in projects" :key="p.id">
+                            <option :value="p.id" x-text="p.name"></option>
+                        </template>
+                        <option value="none" x-show="hasNoProject">{{ __('admin.chat.project_none') }}</option>
+                    </select>
+                </div>
                 <div class="w-full md:w-auto">
                     <label class="block text-sm font-medium mb-1.5 text-gray-700">{{ __('admin.userstory.date_from') }}</label>
                     <input type="date" x-model="startDate" @change="fetchData(1)" class="w-full px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm [color-scheme:light]">
@@ -54,6 +65,7 @@
                                 <td class="py-4 px-6">
                                     <p class="text-sm font-semibold text-navy-900" x-text="item.title"></p>
                                     <p class="text-xs text-gray-500 mt-0.5" x-text="item.user_name + ' (' + item.user_email + ')'"></p>
+                                    <p class="text-xs text-gray-500 mt-0.5" x-text="'{{ __('admin.chat.col_project') }}: ' + (item.project_name || '{{ __('admin.chat.project_none') }}')"></p>
                                 </td>
                                 <td class="py-4 px-6 text-sm font-medium text-gray-700" x-text="item.topology"></td>
                                 <td class="py-4 px-6 text-center">
@@ -150,7 +162,7 @@
         function adminUserStoryTable() {
             return {
                 items: [], currentPage: 1, lastPage: 1, total: 0, isLoading: true,
-                search: '', startDate: '', endDate: '',
+                search: '', startDate: '', endDate: '', projectId: '', projects: [], hasNoProject: false,
 
                 fetchData(page) {
                     this.isLoading = true;
@@ -158,6 +170,7 @@
                     if (this.search) url += `&search=${encodeURIComponent(this.search)}`;
                     if (this.startDate) url += `&start_date=${this.startDate}`;
                     if (this.endDate) url += `&end_date=${this.endDate}`;
+                    if (this.projectId) url += `&project_id=${encodeURIComponent(this.projectId)}`;
 
                     fetch(url, { headers: { 'Accept': 'application/json' } })
                         .then(async r => {
@@ -169,13 +182,15 @@
                             this.currentPage = d.current_page;
                             this.lastPage = d.last_page;
                             this.total = d.total ?? this.items.length;
+                            this.projects = d.projects || [];
+                            this.hasNoProject = !!d.has_no_project;
                         })
                         .catch(err => console.error(err))
                         .finally(() => this.isLoading = false);
                 },
 
                 resetFilter() {
-                    this.search = ''; this.startDate = ''; this.endDate = '';
+                    this.search = ''; this.startDate = ''; this.endDate = ''; this.projectId = '';
                     this.fetchData(1);
                 },
 

@@ -4,7 +4,10 @@
 
 @section('content')
 <div class="max-w-7xl mx-auto space-y-6" x-data="personaGrid()" x-init="init()"
-     data-personas="{{ json_encode($personasJson ?? []) }}">
+     data-personas="{{ json_encode($personasJson ?? []) }}"
+     data-pending="{{ json_encode($pendingIds ?? []) }}"
+     data-translate-url="{{ route('personas.translate') }}"
+     data-csrf="{{ csrf_token() }}">
 
     {{-- Header + Search (tetap seperti mode siang) --}}
     <div class="light-zone pa-surface rounded-2xl p-6 border pa-border shadow-sm">
@@ -36,6 +39,9 @@
                     <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-navy-100 text-navy-700 dark:bg-navy-800 dark:text-navy-300"
                           x-text="item.version"></span>
                 </div>
+                <p x-show="item.domain_label" class="mb-2">
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border pa-border pa-muted" x-text="item.domain_label"></span>
+                </p>
                 <p class="text-sm pa-muted line-clamp-3 flex-1"
                    x-text="item.description || '{{ __('persona.no_description') }}'"></p>
                 <div class="flex items-center justify-between mt-4 pt-3 border-t pa-border">
@@ -82,6 +88,30 @@
                 } catch (e) {
                     console.error('Invalid personas JSON', e);
                     this.items = [];
+                }
+                this.loadTranslations(root);
+            },
+            /* Deskripsi yang belum diterjemahkan diambil di latar belakang; tampilan awal memakai teks asli. */
+            async loadTranslations(root) {
+                let pending = [];
+                try { pending = JSON.parse(root.dataset.pending || '[]'); } catch (e) { pending = []; }
+                if (!pending.length) return;
+                try {
+                    const res = await fetch(root.dataset.translateUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': root.dataset.csrf,
+                        },
+                        body: JSON.stringify({ ids: pending }),
+                    });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    const map = data.descriptions || {};
+                    this.items = this.items.map(it => map[it.id] ? { ...it, description: map[it.id] } : it);
+                } catch (e) {
+                    console.warn('Terjemahan deskripsi persona gagal', e);
                 }
             },
             get filteredItems() {

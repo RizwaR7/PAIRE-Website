@@ -4,12 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\ChatMessage;
 use App\Models\Project;
+use App\Services\ProjectKnowledgeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ProjectController extends Controller
 {
+    public function __construct(private ProjectKnowledgeService $knowledge)
+    {
+    }
+
     /**
      * Daftar project milik user yang login.
      */
@@ -20,26 +26,31 @@ class ProjectController extends Controller
             ->orderByDesc('updated_at')
             ->get();
 
-        return view('projects.index', compact('projects'));
+        $counts = $this->knowledge->countsFor($projects->pluck('id')->all());
+
+        return view('projects.index', compact('projects', 'counts'));
     }
 
     /**
-     * Simpan project baru (via form di halaman list atau via modal di chat).
+     * Halaman buat project baru.
+     */
+    public function create()
+    {
+        return view('projects.form', ['project' => null]);
+    }
+
+    /**
+     * Simpan project baru.
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-        ]);
+        $validated = $request->validate($this->rules());
 
-        $project = Project::create([
-            'user_id' => Auth::id(),
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? null,
-        ]);
+        $project = new Project();
+        $project->user_id = Auth::id();
+        $this->fill($project, $validated);
+        $project->save();
 
-        // Kalau request dari AJAX (modal di chat), balas JSON
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
@@ -48,47 +59,52 @@ class ProjectController extends Controller
             ]);
         }
 
+        // Langsung ke halaman project agar user bisa mengunggah knowledge-nya.
         return redirect()
             ->route('projects.show', $project->id)
             ->with('success', __('projects.created'));
     }
 
     /**
-     * Detail project: list session di dalamnya.
+     * Detail project: knowledge dan list session di dalamnya.
      */
     public function show(Project $project)
     {
-        // Guard: hanya owner yang bisa akses
-        if ($project->user_id !== Auth::id()) {
-            abort(403);
-        }
+        $this->authorizeOwner($project);
 
         $sessions = $project->chatSessions()
             ->withCount('messages')
             ->orderByDesc('updated_at')
             ->get();
 
-        return view('projects.show', compact('project', 'sessions'));
+        $counts    = $this->knowledge->counts($project->id);
+        $mode      = $this->knowledge->activeMode($project);
+        $documents = $this->knowledge->documents($project->id);
+
+        return view('projects.show', compact('project', 'sessions', 'counts', 'mode', 'documents'));
     }
 
     /**
-     * Update nama / deskripsi project.
+     * Halaman ubah project.
+     */
+    public function edit(Project $project)
+    {
+        $this->authorizeOwner($project);
+
+        return view('projects.form', compact('project'));
+    }
+
+    /**
+     * Update project (judul, domain, deskripsi, tujuan, bahasa knowledge).
      */
     public function update(Request $request, Project $project)
     {
-        if ($project->user_id !== Auth::id()) {
-            abort(403);
-        }
+        $this->authorizeOwner($project);
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-        ]);
+        $validated = $request->validate($this->rules());
 
-        $project->update([
-            'name' => $validated['name'],
-            'description' => $validated['description'] ?? null,
-        ]);
+        $this->fill($project, $validated);
+        $project->save();
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -104,15 +120,15 @@ class ProjectController extends Controller
     }
 
     /**
-     * Hapus project (cascade ke session + summary via FK).
-     * Pesan chat dihapus manual dulu, sama seperti ChatSessionController::destroy(),
-     * supaya tidak ada pesan yatim jika tabel chat_messages tidak ber-FK cascade.
+     * Hapus project.
+     *
+     * - Pesan chat dihapus manual dulu supaya tidak ada pesan yatim.
+     * - Dokumen knowledge privat project ikut dihapus (baris + berkas).
+     * - Dokumen yang dibagikan tetap ada di knowledge global (project_id menjadi NULL lewat FK).
      */
     public function destroy(Request $request, Project $project)
     {
-        if ($project->user_id !== Auth::id()) {
-            abort(403);
-        }
+        $this->authorizeOwner($project);
 
         $sessionIds   = $project->chatSessions()->pluck('id');
         $sessionCount = $sessionIds->count();
@@ -121,6 +137,7 @@ class ProjectController extends Controller
             if ($sessionIds->isNotEmpty()) {
                 ChatMessage::whereIn('session_id', $sessionIds)->delete();
             }
+            $this->knowledge->deletePrivateDocuments($project);
             $project->delete();
         });
 
@@ -134,5 +151,34 @@ class ProjectController extends Controller
         return redirect()
             ->route('projects.index')
             ->with('success', __('projects.deleted'));
+    }
+
+    // ── Helper ──
+
+    private function authorizeOwner(Project $project): void
+    {
+        if ($project->user_id !== Auth::id()) {
+            abort(403);
+        }
+    }
+
+    private function rules(): array
+    {
+        return [
+            'name'               => 'required|string|max:255',
+            'domain'             => ['required', Rule::in(config('domains.list'))],
+            'description'        => 'nullable|string|max:1000',
+            'goal'               => 'nullable|string|max:2000',
+            'knowledge_language' => ['required', Rule::in(config('domains.languages'))],
+        ];
+    }
+
+    private function fill(Project $project, array $v): void
+    {
+        $project->name               = trim($v['name']);
+        $project->domain             = $v['domain'];
+        $project->description        = $v['description'] ?? null;
+        $project->goal               = $v['goal'] ?? null;
+        $project->knowledge_language = $v['knowledge_language'];
     }
 }

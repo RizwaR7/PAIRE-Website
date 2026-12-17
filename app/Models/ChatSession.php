@@ -20,6 +20,7 @@ class ChatSession extends Model
         'persona_id',
         'title',
         'topology',
+        'language',
         'status',
         'is_pinned',
         'user_story_count',
@@ -71,5 +72,11 @@ class ChatSession extends Model
     public function isInProject(): bool
     {
         return $this->project_id !== null;
+    }
+
+    /** Bahasa percakapan yang valid ('id' | 'en'); selain itu dianggap 'id'. */
+    public function chatLanguage(): string
+    {
+        return $this->language === 'en' ? 'en' : 'id';
     }
 }

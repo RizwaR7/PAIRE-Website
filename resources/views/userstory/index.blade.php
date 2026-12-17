@@ -41,6 +41,29 @@
     <div class="light-zone pa-surface rounded-2xl border pa-border shadow-sm overflow-hidden"
          x-data="dataTable()" x-init="fetchData(1)">
 
+        {{-- Filter & pencarian (AJAX: hanya isi tabel yang dimuat ulang) --}}
+        <div class="p-4 sm:p-5 border-b pa-border flex flex-col md:flex-row items-end gap-3">
+            <div class="flex-1 w-full">
+                <label class="block text-xs font-medium mb-1 pa-muted">{{ __('story.search_label') }}</label>
+                <input type="text" x-model="search" @input.debounce.400ms="fetchData(1)"
+                       placeholder="{{ __('story.search_placeholder') }}"
+                       class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-navy-700 bg-white dark:bg-navy-950 text-sm text-gray-900 dark:text-white placeholder-gray-400">
+            </div>
+            <div class="w-full md:w-64">
+                <label class="block text-xs font-medium mb-1 pa-muted">{{ __('story.filter_project') }}</label>
+                <select x-model="projectId" @change="fetchData(1)"
+                        class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-navy-700 bg-white dark:bg-navy-950 text-sm text-gray-900 dark:text-white">
+                    <option value="">{{ __('story.filter_all') }}</option>
+                    <template x-for="p in projects" :key="p.id">
+                        <option :value="p.id" x-text="p.name"></option>
+                    </template>
+                    <option value="none" x-show="hasNoProject">{{ __('story.filter_none') }}</option>
+                </select>
+            </div>
+            <button type="button" @click="resetFilter()"
+                    class="w-full md:w-auto px-4 py-2 rounded-xl border border-gray-300 dark:border-navy-700 pa-text text-sm font-medium hover:bg-gray-100 dark:hover:bg-navy-800 transition">{{ __('story.reset') }}</button>
+        </div>
+
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
                 <thead>
@@ -63,6 +86,7 @@
                             <td class="py-3 px-4 text-sm pa-muted" x-text="(currentPage - 1) * 10 + index + 1"></td>
                             <td class="py-3 px-4">
                                 <p class="text-sm font-semibold pa-text" x-text="item.title"></p>
+                                <p class="text-xs pa-muted mt-0.5" x-text="'{{ __('story.project_prefix') }} ' + (item.project_name || '{{ __('story.filter_none') }}')"></p>
                                 <p class="text-xs pa-muted mt-0.5" x-text="'{{ __('story.extracted_at') }} ' + (item.extracted_at || '-')"></p>
                             </td>
                             <td class="py-3 px-4 text-center">
@@ -315,6 +339,8 @@
     function dataTable() {
         return {
             items: [], currentPage: 1, lastPage: 1, isLoading: true,
+            search: '', projectId: '', projects: [], hasNoProject: false,
+            resetFilter() { this.search = ''; this.projectId = ''; this.fetchData(1); },
             pageInfo() {
                 return __storyI18n.pageInfoTpl
                     .replace(':current', this.currentPage)
@@ -322,13 +348,17 @@
             },
             fetchData(page) {
                 this.isLoading = true;
-                fetch(`{{ route("userstory.data") }}?page=${page}`)
+                let url = `{{ route("userstory.data") }}?page=${page}`;
+                if (this.search) url += `&search=${encodeURIComponent(this.search)}`;
+                if (this.projectId) url += `&project_id=${encodeURIComponent(this.projectId)}`;
+                fetch(url, { headers: { 'Accept': 'application/json' } })
                     .then(async r => {
                         if (!r.ok) throw new Error('HTTP ' + r.status);
                         return r.json();
                     })
                     .then(d => {
                         this.items = d.data; this.currentPage = d.current_page; this.lastPage = d.last_page;
+                        this.projects = d.projects || []; this.hasNoProject = !!d.has_no_project;
                     })
                     .catch(err => console.error(err))
                     .finally(() => this.isLoading = false);

@@ -32,6 +32,9 @@
                             <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase">{{ __('admin.knowledge.col_title') }}</th>
                             <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase">{{ __('admin.knowledge.col_filename') }}</th>
                             <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase text-center">{{ __('admin.knowledge.col_type') }}</th>
+                            <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase">{{ __('domains.adm_col_domain') }}</th>
+                            <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase">{{ __('domains.adm_col_scope') }}</th>
+                            <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase text-center">{{ __('domains.adm_col_status') }}</th>
                             <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase text-center">{{ __('admin.knowledge.col_chunks') }}</th>
                             <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase">{{ __('admin.knowledge.col_uploaded') }}</th>
                             <th class="py-4 px-6 text-xs font-semibold text-gray-500 uppercase text-center">{{ __('admin.knowledge.col_action') }}</th>
@@ -39,10 +42,10 @@
                     </thead>
                     <tbody class="divide-y divide-gray-200">
                         <template x-if="isLoading">
-                            <tr><td colspan="7" class="text-center py-8 text-gray-500">{{ __('admin.knowledge.loading') }}</td></tr>
+                            <tr><td colspan="10" class="text-center py-8 text-gray-500">{{ __('admin.knowledge.loading') }}</td></tr>
                         </template>
                         <template x-if="!isLoading && items.length === 0">
-                            <tr><td colspan="7" class="text-center py-8 text-gray-500">{{ __('admin.knowledge.empty') }}</td></tr>
+                            <tr><td colspan="10" class="text-center py-8 text-gray-500">{{ __('admin.knowledge.empty') }}</td></tr>
                         </template>
                         <template x-for="(item, index) in items" :key="item.id">
                             <tr class="hover:bg-gray-50 transition-colors">
@@ -53,6 +56,34 @@
                                 <td class="py-4 px-6 text-xs text-gray-600 break-all" x-text="item.file_name"></td>
                                 <td class="py-4 px-6 text-center">
                                     <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 uppercase" x-text="item.document_type"></span>
+                                </td>
+                                <td class="py-4 px-6 text-xs text-gray-600">
+                                    <p x-text="item.domain ? (T.domains[item.domain] || item.domain) : T.domain_general"></p>
+                                    <p class="text-gray-400 uppercase" x-text="item.language"></p>
+                                </td>
+                                <td class="py-4 px-6 text-xs text-gray-600">
+                                    <template x-if="item.project_name">
+                                        <div>
+                                            <p class="font-medium text-gray-700" x-text="item.project_name"></p>
+                                            <p class="text-gray-400" x-text="(item.is_shared ? T.scope_shared : T.scope_private) + ' · ' + (item.owner_name || T.owner_admin)"></p>
+                                        </div>
+                                    </template>
+                                    <template x-if="!item.project_name">
+                                        <div>
+                                            <p class="font-medium text-gray-700" x-text="T.scope_global"></p>
+                                            <p class="text-gray-400" x-text="item.owner_name || T.owner_admin"></p>
+                                        </div>
+                                    </template>
+                                </td>
+                                <td class="py-4 px-6 text-center">
+                                    <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-medium"
+                                          :class="{
+                                              'bg-emerald-100 text-emerald-800': item.status === 'ready',
+                                              'bg-amber-100 text-amber-800': item.status === 'processing',
+                                              'bg-red-100 text-red-800': item.status === 'failed',
+                                          }"
+                                          :title="item.status_message || ''"
+                                          x-text="T['status_' + item.status] || item.status"></span>
                                 </td>
                                 <td class="py-4 px-6 text-center">
                                     <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-medium bg-navy-100 text-navy-800" x-text="T.chunk_count.replace(':n', item.total_chunks)"></span>
@@ -125,6 +156,25 @@
                     <label class="block text-sm font-medium mb-1 text-gray-700">{{ __('admin.knowledge.field_description') }}</label>
                     <textarea x-model="form.description" rows="2" class="w-full px-4 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 placeholder-gray-400 text-sm"></textarea>
                 </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-gray-700">{{ __('domains.adm_field_domain') }}</label>
+                        <select x-model="form.domain" class="w-full px-4 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm">
+                            <option value="">{{ __('domains.adm_domain_none') }}</option>
+                            <template x-for="(label, slug) in T.domains" :key="slug">
+                                <option :value="slug" x-text="label"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-1 text-gray-700">{{ __('domains.adm_field_language') }}</label>
+                        <select x-model="form.language" class="w-full px-4 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm">
+                            <option value="id">{{ __('domains.languages.id') }}</option>
+                            <option value="en">{{ __('domains.languages.en') }}</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="text-xs text-gray-500 -mt-2">{{ __('domains.adm_domain_hint') }}</p>
                 <p x-show="errorMsg" class="text-sm text-red-600" x-text="errorMsg"></p>
                 <p x-show="isUploading" class="text-sm text-navy-600">
                     ⏳ {{ __('admin.knowledge.processing_note') }}
@@ -158,6 +208,15 @@
         'upload_success' => __('admin.knowledge.upload_success'),
         'total_chunks'   => __('admin.knowledge.total_chunks'),
         'total_embeddings' => __('admin.knowledge.total_embeddings'),
+        'domains'          => collect(config('domains.list'))->mapWithKeys(fn ($d) => [$d => __('domains.labels.' . $d)])->all(),
+        'domain_general'   => __('domains.adm_domain_none'),
+        'scope_global'     => __('domains.adm_scope_global'),
+        'scope_shared'     => __('domains.adm_scope_shared'),
+        'scope_private'    => __('domains.adm_scope_private'),
+        'owner_admin'      => __('domains.adm_owner_admin'),
+        'status_processing' => __('domains.k_status_processing'),
+        'status_ready'     => __('domains.k_status_ready'),
+        'status_failed'    => __('domains.k_status_failed'),
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP) !!}
     </script>
 
@@ -232,12 +291,12 @@
         function adminKnowledgeUpload() {
             return {
                 isOpen: false, isUploading: false, errorMsg: '', file: null, fileName: '', fileSize: '',
-                form: { title: '', description: '' },
+                form: { title: '', description: '', domain: '', language: 'id' },
 
                 init() {
                     window.addEventListener('open-knowledge-upload', () => {
                         this.isOpen = true; this.errorMsg = ''; this.file = null; this.fileName = ''; this.fileSize = '';
-                        this.form = { title: '', description: '' };
+                        this.form = { title: '', description: '', domain: '', language: 'id' };
                     });
                 },
                 close() { if (!this.isUploading) this.isOpen = false; },
@@ -257,6 +316,8 @@
                     fd.append('file', this.file);
                     fd.append('title', this.form.title || '');
                     fd.append('description', this.form.description || '');
+                    fd.append('domain', this.form.domain || '');
+                    fd.append('language', this.form.language || 'id');
 
                     this.isUploading = true;
                     this.errorMsg = '';

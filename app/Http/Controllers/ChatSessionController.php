@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ChatSession;
 use App\Models\Project;
+use App\Support\Domains;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Firebase\JWT\JWT;
 use Illuminate\Http\Client\ConnectionException;
@@ -39,9 +40,8 @@ class ChatSessionController extends Controller
             'title'                    => 'required|string|max:80',
             'persona_id'               => 'required|integer',
             'topology'                 => 'required|in:t1,t2,t3',
+            'language'                 => 'nullable|in:id,en',
             'project_id'               => 'nullable|integer|exists:projects,id',
-            'new_project_name'         => 'nullable|string|max:255',
-            'new_project_description'  => 'nullable|string|max:1000',
         ]);
 
         if (! collect($this->personaList())->contains('id', (int) $data['persona_id'])) {
@@ -51,20 +51,10 @@ class ChatSessionController extends Controller
         // ─────────────────────────────────────────────
         // Tentukan project_id
         // ─────────────────────────────────────────────
-        $projectId      = null;
-        $createdProject = null;   // terisi hanya jika project baru dibuat di request ini
-        $newName        = trim((string) ($data['new_project_name'] ?? ''));
+        // Project baru TIDAK lagi dibuat dari sini: lewat halaman create project (domain, tujuan, dll).
+        $projectId = null;
 
-        if ($newName !== '') {
-            // Buat project baru
-            $newDesc        = trim((string) ($data['new_project_description'] ?? ''));
-            $createdProject = Project::create([
-                'user_id'     => Auth::id(),
-                'name'        => $newName,
-                'description' => $newDesc !== '' ? $newDesc : null,
-            ]);
-            $projectId = $createdProject->id;
-        } elseif (! empty($data['project_id'])) {
+        if (! empty($data['project_id'])) {
             // Validasi owner project
             $project = Project::where('id', $data['project_id'])
                 ->where('user_id', Auth::id())
@@ -74,6 +64,12 @@ class ChatSessionController extends Controller
                 return response()->json(['message' => 'Project tidak ditemukan atau bukan milik Anda.'], 403);
             }
             $projectId = $project->id;
+
+            // Persona harus cocok dengan domain project (project "other"/tanpa domain menerima semua).
+            $persona = collect($this->personaList())->firstWhere('id', (int) $data['persona_id']);
+            if (! Domains::personaFitsProject($persona['domain'] ?? null, $project->domain)) {
+                return response()->json(['message' => __('domains.persona_domain_mismatch')], 422);
+            }
         }
         // else: standalone (project_id = null)
 
@@ -85,6 +81,8 @@ class ChatSessionController extends Controller
             'project_id' => $projectId,
             'persona_id' => (int) $data['persona_id'],
             'topology'   => $data['topology'],
+            // Bahasa percakapan dikunci saat session dibuat (default: bahasa tampilan saat ini).
+            'language'   => $data['language'] ?? (app()->getLocale() === 'en' ? 'en' : 'id'),
             'status'     => 'active',
             'title'      => trim($data['title']),
         ]);
@@ -95,8 +93,6 @@ class ChatSessionController extends Controller
             // Gagal: hapus session agar tidak ada session kosong
             $session->messages()->delete();
             $session->delete();
-            // Project yang baru dibuat di request ini ikut dibatalkan (hindari project kosong)
-            $createdProject?->delete();
             return $this->agentError($e);
         }
 
@@ -104,11 +100,7 @@ class ChatSessionController extends Controller
 
         return response()->json([
             'session' => $this->payload($session->fresh()),
-            'project' => $createdProject ? [
-                'id'          => $createdProject->id,
-                'name'        => $createdProject->name,
-                'description' => $createdProject->description,
-            ] : null,
+            'project' => null,
             'reply'   => $reply,
         ]);
     }
@@ -265,6 +257,7 @@ class ChatSessionController extends Controller
             'title'      => $s->title,
             'is_pinned'  => (bool) $s->is_pinned,
             'project_id' => $s->project_id,
+            'language'   => $s->chatLanguage(),
             'ts'         => $s->updated_at->timestamp * 1000,
             'url'        => route('sessions.show', $s->getKey()),
         ];
@@ -317,6 +310,7 @@ class ChatSessionController extends Controller
                 'message'    => $message,
                 'topology'   => strtolower($session->topology ?? 't1'),
                 'project_id' => $session->project_id,   // ← dikirim ke FastAPI (bisa null)
+                'language'   => $session->chatLanguage(),
             ]);
 
         if ($response->failed()) {
@@ -363,7 +357,11 @@ class ChatSessionController extends Controller
                     $name = data_get($json, 'name') ?? data_get($json, 'nama');
                 }
 
-                return ['id' => (int) $row->id, 'name' => $name ?: 'Persona #' . $row->id];
+                return [
+                    'id'     => (int) $row->id,
+                    'name'   => $name ?: 'Persona #' . $row->id,
+                    'domain' => $row->domain ?? null,
+                ];
             })->values()->all();
         } catch (Throwable $e) {
             Log::warning('Gagal memuat persona: ' . $e->getMessage());

@@ -20,10 +20,28 @@ class AdminUserStoryController extends Controller
 
     public function fetchData(Request $request)
     {
+        $base = ChatSession::whereNotNull('user_story_count')->where('user_story_count', '>', 0);
+
+        // Pilihan filter project: semua project yang punya user story
+        $projectIds = (clone $base)->whereNotNull('project_id')->distinct()->pluck('project_id');
+        $projectNames = $projectIds->isEmpty() ? collect()
+            : DB::table('projects')->whereIn('id', $projectIds)->pluck('name', 'id');
+        $projectOptions = $projectNames->map(fn ($n, $id) => ['id' => (int) $id, 'name' => $n])
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $hasNoProject = (clone $base)->whereNull('project_id')->exists();
+
         $query = ChatSession::with('user')
             ->whereNotNull('user_story_count')
             ->where('user_story_count', '>', 0)
             ->orderBy('updated_at', 'desc');
+
+        if ($request->filled('project_id')) {
+            if ($request->project_id === 'none') {
+                $query->whereNull('project_id');
+            } else {
+                $query->where('project_id', (int) $request->project_id);
+            }
+        }
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -45,8 +63,9 @@ class AdminUserStoryController extends Controller
 
         $sessions = $query->paginate(15);
 
-        $data = $sessions->map(function ($s) {
+        $data = $sessions->map(function ($s) use ($projectNames) {
             return [
+                'project_name' => $s->project_id ? ($projectNames[$s->project_id] ?? null) : null,
                 'id' => $s->id,
                 'title' => $s->title ?? 'Wawancara Tanpa Judul',
                 'user_name' => $s->user ? $s->user->name : 'Unknown',
@@ -62,6 +81,8 @@ class AdminUserStoryController extends Controller
             'current_page' => $sessions->currentPage(),
             'last_page' => $sessions->lastPage(),
             'total' => $sessions->total(),
+            'projects' => $projectOptions,
+            'has_no_project' => $hasNoProject,
         ]);
     }
 

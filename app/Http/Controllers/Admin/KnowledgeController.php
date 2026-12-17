@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Support\Domains;
 use Firebase\JWT\JWT;
 
 class KnowledgeController extends Controller
@@ -23,6 +24,8 @@ class KnowledgeController extends Controller
     {
         $query = DB::table('knowledge_documents as kd')
             ->leftJoin('knowledge_chunks as kc', 'kc.document_id', '=', 'kd.id')
+            ->leftJoin('projects as p', 'p.id', '=', 'kd.project_id')
+            ->leftJoin('users as u', 'u.id', '=', 'kd.uploaded_by')
             ->select(
                 'kd.id',
                 'kd.title',
@@ -30,16 +33,28 @@ class KnowledgeController extends Controller
                 'kd.file_path',
                 'kd.document_type',
                 'kd.uploaded_at',
+                'kd.domain',
+                'kd.language',
+                'kd.is_shared',
+                'kd.status',
+                'kd.status_message',
+                'p.name as project_name',
+                'u.name as owner_name',
                 DB::raw('COUNT(kc.id) as total_chunks')
             )
-            ->groupBy('kd.id', 'kd.title', 'kd.file_name', 'kd.file_path', 'kd.document_type', 'kd.uploaded_at')
+            ->groupBy(
+                'kd.id', 'kd.title', 'kd.file_name', 'kd.file_path', 'kd.document_type', 'kd.uploaded_at',
+                'kd.domain', 'kd.language', 'kd.is_shared', 'kd.status', 'kd.status_message',
+                'p.name', 'u.name'
+            )
             ->orderByDesc('kd.id');
 
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('kd.title', 'like', "%{$search}%")
-                  ->orWhere('kd.file_name', 'like', "%{$search}%");
+                  ->orWhere('kd.file_name', 'like', "%{$search}%")
+                  ->orWhere('p.name', 'like', "%{$search}%");
             });
         }
 
@@ -52,6 +67,13 @@ class KnowledgeController extends Controller
             'file_path' => $d->file_path,
             'document_type' => $d->document_type,
             'total_chunks' => (int) $d->total_chunks,
+            'domain' => $d->domain,
+            'language' => $d->language ?: 'id',
+            'is_shared' => (bool) $d->is_shared,
+            'status' => $d->status ?: 'ready',
+            'status_message' => $d->status_message,
+            'project_name' => $d->project_name,
+            'owner_name' => $d->owner_name,
             'uploaded_at' => $d->uploaded_at
                 ? \Carbon\Carbon::parse($d->uploaded_at)->format('d M Y H:i')
                 : '-',
@@ -71,6 +93,9 @@ class KnowledgeController extends Controller
             'file' => 'required|file|mimes:pdf,docx,txt,md,markdown|max:51200',
             'title' => 'nullable|string|max:255',
             'description' => 'nullable|string',
+            // Unggahan admin selalu global. Domain kosong = Umum (semua domain).
+            'domain' => ['nullable', 'string', \Illuminate\Validation\Rule::in(Domains::slugs())],
+            'language' => ['nullable', 'string', \Illuminate\Validation\Rule::in(config('domains.languages'))],
         ]);
 
         $file = $validated['file'];
@@ -100,9 +125,13 @@ class KnowledgeController extends Controller
                 ->timeout(600)
                 ->post($fastapiUrl . '/api/knowledge/upload', [
                     'file_path' => $absolutePath,
-                    'title' => $validated['title'] ?: pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+                    'title' => ($validated['title'] ?? null) ?: pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
                     'description' => $validated['description'] ?? null,
                     'source' => $absolutePath,
+                    'filename' => $file->getClientOriginalName(),
+                    'is_shared' => true,
+                    'domain' => ($validated['domain'] ?? null) ?: null,
+                    'language' => ($validated['language'] ?? null) ?: 'id',
                 ]);
 
             if ($response->failed()) {

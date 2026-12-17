@@ -11,6 +11,14 @@ return [
     'upload_button_loading' => 'Extracting...',
     'upload_hint' => 'Upload the PDF transcript you exported from the chat page. The system will automatically detect the Session ID from the PDF.',
 
+    'search_label' => 'Search',
+    'search_placeholder' => 'Search session title...',
+    'filter_project' => 'Project',
+    'filter_all' => 'All projects',
+    'filter_none' => 'No project',
+    'project_prefix' => 'Project:',
+    'reset' => 'Reset',
+
     'table_no' => 'No',
     'table_file' => 'Extracted Conversation Transcript',
     'table_count' => 'User Story Count',

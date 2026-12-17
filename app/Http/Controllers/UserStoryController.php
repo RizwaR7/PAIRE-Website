@@ -19,19 +19,38 @@ class UserStoryController extends Controller
 
     public function fetchData(Request $request)
     {
-        $query = ChatSession::where('user_id', Auth::id())
+        $base = ChatSession::where('user_id', Auth::id())
             ->whereNotNull('user_story_count')
-            ->where('user_story_count', '>', 0)
-            ->orderBy('updated_at', 'desc');
+            ->where('user_story_count', '>', 0);
 
-        if ($request->has('search') && $request->search != '') {
+        // Daftar pilihan filter project: hanya project yang punya user story milik user ini
+        $projectIds = (clone $base)->whereNotNull('project_id')->distinct()->pluck('project_id');
+        $projectNames = $projectIds->isEmpty() ? collect()
+            : DB::table('projects')->whereIn('id', $projectIds)->pluck('name', 'id');
+        $projectOptions = $projectNames->map(fn ($n, $id) => ['id' => (int) $id, 'name' => $n])
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $hasNoProject = (clone $base)->whereNull('project_id')->exists();
+
+        $query = (clone $base)->orderBy('updated_at', 'desc');
+
+        // Filter project: id project, atau "none" untuk sesi tanpa project
+        if ($request->filled('project_id')) {
+            if ($request->project_id === 'none') {
+                $query->whereNull('project_id');
+            } else {
+                $query->where('project_id', (int) $request->project_id);
+            }
+        }
+
+        if ($request->filled('search')) {
             $query->where('title', 'like', '%' . $request->search . '%');
         }
 
         $sessions = $query->paginate(10);
 
-        $data = $sessions->map(function ($s) {
+        $data = $sessions->map(function ($s) use ($projectNames) {
             return [
+                'project_name' => $s->project_id ? ($projectNames[$s->project_id] ?? null) : null,
                 'id' => $s->id,
                 'title' => $s->title ?? 'Wawancara Tanpa Judul',
                 'us_count' => $s->user_story_count ?? 0,
@@ -48,12 +67,16 @@ class UserStoryController extends Controller
             'current_page' => $sessions->currentPage(),
             'last_page' => $sessions->lastPage(),
             'total' => $sessions->total(),
+            'projects' => $projectOptions,
+            'has_no_project' => $hasNoProject,
         ]);
     }
 
     public function generate(Request $request)
     {
-        set_time_limit(300);
+        // Ekstraksi memanggil LLM beberapa kali; beri waktu cukup agar tidak terpotong.
+        set_time_limit(900);
+        ignore_user_abort(true);
 
         $request->validate([
             'file' => 'required|mimes:pdf|max:10240',
@@ -88,7 +111,7 @@ class UserStoryController extends Controller
             $jwt = $this->apiToken();
 
             $response = Http::withToken($jwt)
-                ->timeout(300)
+                ->timeout(900)
                 ->post($fastapiUrl . '/api/user-story/generate', [
                     'file_path' => $absolutePath,
                     'session_id' => $session->id,
