@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\PersonaTranslationService;
+use App\Support\PersonaVisibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,7 +22,7 @@ class PersonaController extends Controller
 
     public function index()
     {
-        $personas = DB::table('personas')
+        $personas = PersonaVisibility::forUser(DB::table('personas'), Auth::id())
             ->where('is_active', 1)
             ->select('id', 'name', 'description', 'version', 'is_active', 'domain', 'created_at')
             ->orderByDesc('created_at')
@@ -57,14 +58,21 @@ class PersonaController extends Controller
         $user = Auth::user();
         abort_unless($user, 401);
 
-        $map = $this->translations->translateDescriptions($data['ids'], $this->language(), $user);
+        // Hanya persona yang boleh dilihat user ini (persona buatan user lain tidak ikut diproses).
+        $ids = PersonaVisibility::forUser(DB::table('personas'), Auth::id())
+            ->whereIn('id', $data['ids'])
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $map = $ids ? $this->translations->translateDescriptions($ids, $this->language(), $user) : [];
 
         return response()->json(['descriptions' => $map]);
     }
 
     public function show(int $id)
     {
-        $persona = DB::table('personas')
+        $persona = PersonaVisibility::forUser(DB::table('personas'), Auth::id())
             ->where('id', $id)
             ->where('is_active', 1)
             ->first();

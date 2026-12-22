@@ -231,6 +231,17 @@ class ChatSessionController extends Controller
             ->orderByDesc('updated_at')
             ->get();
 
+        // Jumlah dokumen knowledge siap per project (membuka fitur "Buat persona baru" di pop-up session)
+        $readyCounts = DB::table('knowledge_documents')
+            ->where('status', 'ready')
+            ->whereIn('project_id', $projects->pluck('id'))
+            ->selectRaw('project_id, COUNT(*) AS total')
+            ->groupBy('project_id')
+            ->pluck('total', 'project_id');
+        foreach ($projects as $project) {
+            $project->ready_documents = (int) ($readyCounts[$project->id] ?? 0);
+        }
+
         // Semua session milik user (dipakai view untuk sidebar: pinned dulu, lalu terbaru)
         $sessions = ChatSession::where('user_id', $userId)
             ->orderByDesc('is_pinned')
@@ -349,7 +360,14 @@ class ChatSessionController extends Controller
     private function personaList(): array
     {
         try {
-            return DB::table('personas')->get()->map(function ($row) {
+            // Persona buatan user (source = 'custom') bersifat pribadi: hanya pembuatnya yang melihatnya.
+            $uid = Auth::id();
+
+            return DB::table('personas')
+                ->where(function ($q) use ($uid) {
+                    $q->whereNull('source')->orWhere('source', '!=', 'custom')->orWhere('user_id', $uid);
+                })
+                ->get()->map(function ($row) {
                 $name = $row->name ?? null;
 
                 if (! $name && ! empty($row->persona_json)) {

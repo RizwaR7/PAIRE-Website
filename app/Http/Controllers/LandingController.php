@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\PersonaTranslationService;
+use App\Support\PersonaVisibility;
 use Illuminate\Support\Facades\DB;
 
 class LandingController extends Controller
@@ -15,12 +16,13 @@ class LandingController extends Controller
      * Ambil daftar persona aktif dalam format JSON untuk carousel landing.
      * Teks tampil dalam bahasa antarmuka memakai terjemahan yang sudah tersimpan; yang belum ada
      * dikirim apa adanya (halaman tidak menunggu AI) dan diterjemahkan di belakang layar untuk kunjungan berikutnya.
+     * Halaman ini publik: persona buatan user tidak pernah ditampilkan.
      */
     public function personasJson()
     {
         $language = PersonaTranslationService::normalize(app()->getLocale());
 
-        $rows = DB::table('personas')
+        $rows = PersonaVisibility::publicOnly(DB::table('personas'))
             ->where('is_active', 1)
             ->select('id', 'name', 'description', 'persona_json')
             ->orderByDesc('created_at')

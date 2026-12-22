@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Services\PersonaTranslationService;
+use App\Support\PersonaVisibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
@@ -24,7 +26,9 @@ class PersonaPreviewController extends Controller
     {
         $lang = PersonaTranslationService::normalize($request->query('lang', app()->getLocale()));
 
-        $rows = DB::table('personas')->select('id', 'name', 'description', 'persona_json')->get();
+        $rows = PersonaVisibility::forUser(DB::table('personas'), Auth::id())
+            ->select('id', 'name', 'description', 'persona_json')
+            ->get();
         $lookup = $this->translations->lookup($rows, $lang);
 
         $stale = $rows->filter(fn ($p) => $lookup[(int) $p->id]['stale'] ?? false)->values()->all();

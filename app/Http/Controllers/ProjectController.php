@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ChatMessage;
+use App\Models\ChatSession;
 use App\Models\Project;
 use App\Services\ProjectKnowledgeService;
 use Illuminate\Http\Request;
@@ -125,6 +126,7 @@ class ProjectController extends Controller
      * - Pesan chat dihapus manual dulu supaya tidak ada pesan yatim.
      * - Dokumen knowledge privat project ikut dihapus (baris + berkas).
      * - Dokumen yang dibagikan tetap ada di knowledge global (project_id menjadi NULL lewat FK).
+     * - Persona buatan user dari project ini ikut dihapus, kecuali masih dipakai session lain.
      */
     public function destroy(Request $request, Project $project)
     {
@@ -139,6 +141,17 @@ class ProjectController extends Controller
             }
             $this->knowledge->deletePrivateDocuments($project);
             $project->delete();
+
+            // Persona buatan dari knowledge project ini. Yang masih dipakai session lain dibiarkan
+            // supaya riwayat chat itu tidak kehilangan persona-nya.
+            $sessionTable = (new ChatSession())->getTable();
+            DB::table('personas')
+                ->where('source', 'custom')
+                ->where('project_id', $project->id)
+                ->whereNotIn('id', function ($q) use ($sessionTable) {
+                    $q->select('persona_id')->from($sessionTable)->whereNotNull('persona_id');
+                })
+                ->delete();
         });
 
         if ($request->expectsJson()) {

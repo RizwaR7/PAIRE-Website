@@ -732,6 +732,7 @@
                 [__('landing.how_step2_title'), __('landing.how_step2_desc')],
                 [__('landing.how_step3_title'), __('landing.how_step3_desc')],
                 [__('landing.how_step4_title'), __('landing.how_step4_desc')],
+                [__('landing.how_step5_title'), __('landing.how_step5_desc')],
             ] as $i => [$title, $desc])
                 <div class="relative pl-16 {{ $loop->last ? '' : 'pb-10' }}">
                     <div class="absolute left-0 top-0 w-10 h-10 rounded-full pa-surface border-2 border-navy-600 dark:border-navy-300 flex items-center justify-center font-display font-bold pa-accent shadow">

@@ -4,12 +4,14 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\ChatSessionController;
+use App\Http\Controllers\ChatSessionEndController;
 use App\Http\Controllers\PersonaController;
 use App\Http\Controllers\PersonaPreviewController;
 use App\Http\Controllers\UserStoryController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectKnowledgeController;
+use App\Http\Controllers\CustomPersonaController;
 use App\Http\Controllers\Auth\GoogleController;
 use Illuminate\Support\Facades\Route;
 
@@ -68,6 +70,7 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('/sessions/{chatSession}/pin', [ChatSessionController::class, 'pin'])->name('sessions.pin');
     Route::patch('/sessions/{chatSession}/rename', [ChatSessionController::class, 'rename'])->name('sessions.rename');
     Route::delete('/sessions/{chatSession}', [ChatSessionController::class, 'destroy'])->name('sessions.destroy');
+    Route::post('/sessions/{chatSession}/end', ChatSessionEndController::class)->name('sessions.end');
 
     // Chat send
     Route::post('/sessions/{id}/chat', [ChatController::class, 'send'])->name('chat.send');
@@ -77,6 +80,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/personas/translate', [PersonaController::class, 'translate'])->name('personas.translate');
     Route::get('/personas/preview', [PersonaPreviewController::class, 'index'])->name('personas.preview');
     Route::get('/personas/{id}', [PersonaController::class, 'show'])->name('personas.show');
+
+    // Persona buatan user (dari demografi + knowledge project)
+    Route::get('/custom-personas/options', [CustomPersonaController::class, 'options'])->name('custom-personas.options');
+    Route::post('/custom-personas', [CustomPersonaController::class, 'store'])->name('custom-personas.store');
 
     // User Story
     Route::get('/userstory', [UserStoryController::class, 'index'])->name('userstory.index');

@@ -231,6 +231,33 @@
         .kv-row { display: flex; gap: .5rem; font-size: .75rem; line-height: 1.45; }
         .kv-row dt { flex: 0 0 6.5rem; color: var(--text-muted); }
         .kv-row dd { flex: 1; color: var(--text-main); }
+
+        /* ===== Form "Buat persona baru" ===== */
+        .cp-chip {
+            padding: .3rem .7rem; border-radius: 9999px; font-size: .75rem; font-weight: 600;
+            background: var(--surface); color: var(--text-main); border: 1px solid var(--border);
+            transition: background-color .15s, border-color .15s;
+        }
+        .cp-chip:hover:not(:disabled) { background: var(--hover); }
+        .cp-chip.is-on { background: var(--accent); color: var(--page-bg); border-color: var(--accent); }
+        .cp-chip:disabled { opacity: .45; cursor: not-allowed; }
+        /* Animasi saat persona dibuat */
+        @keyframes cp-rot { to { transform: rotate(360deg); } }
+        @keyframes cp-slide { 0% { left: -40%; } 100% { left: 100%; } }
+        @keyframes cp-breathe { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(47, 79, 143, .35); } 50% { transform: scale(1.06); box-shadow: 0 0 0 10px rgba(47, 79, 143, 0); } }
+        .cp-spinner {
+            display: inline-block; flex-shrink: 0; width: 1.1rem; height: 1.1rem; border-radius: 9999px;
+            border: 3px solid var(--border); border-top-color: var(--accent); animation: cp-rot .8s linear infinite;
+        }
+        .cp-spinner.on-dark { border-color: rgba(255, 255, 255, .35); border-top-color: #fff; }
+        .cp-bar { position: relative; height: 4px; border-radius: 9999px; overflow: hidden; background: var(--hover); }
+        .cp-bar::after {
+            content: ''; position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 9999px;
+            background: var(--accent); animation: cp-slide 1.3s ease-in-out infinite;
+        }
+        .cp-pulse { animation: cp-breathe 1.6s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { .cp-spinner, .cp-bar::after, .cp-pulse { animation-duration: 3s; } }
+        .cp-label { display: block; font-size: .75rem; font-weight: 600; color: var(--text-main); margin-bottom: .3rem; }
     </style>
 </head>
 <body class="pa-bg pa-text font-sans antialiased overflow-hidden">
@@ -252,8 +279,13 @@
         [__('common.nav_home'),         route('home'),            'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'],
     ];
 
+    // Session dianggap sudah diakhiri bila ended_at ada dan tidak lebih lama dari pesan terakhir
+    $lastMsgAt = $current ? $messages->max('created_at') : null;
+    $endedNow  = $current && $current->ended_at && (! $lastMsgAt || $current->ended_at >= $lastMsgAt);
+
     $init = [
         'currentId' => $current?->getKey(),
+        'ended'     => (bool) $endedNow,
         'personaId' => $current?->persona_id ?? optional($personas->first())['id'] ?? null,
         'topology'  => $current?->topology ?? 't1',
         'language'  => $current?->chatLanguage() ?? ($isEn ? 'en' : 'id'),
@@ -264,6 +296,7 @@
             'name'        => data_get($p, 'name'),
             'description' => data_get($p, 'description'),
             'domain'      => data_get($p, 'domain'),
+            'ready'       => (int) data_get($p, 'ready_documents', 0),
         ])->values(),
         'domainLabels' => collect(config('domains.list'))->mapWithKeys(fn ($d) => [$d => __('domains.labels.' . $d)])->all(),
         'unspecifiedDomain' => config('domains.unspecified'),
@@ -295,10 +328,20 @@
             'pin'     => route('sessions.pin', '__ID__'),
             'rename'  => route('sessions.rename', '__ID__'),
             'destroy' => route('sessions.destroy', '__ID__'),
+            'end'     => route('sessions.end', '__ID__'),
             'export'  => route('sessions.export', '__ID__'),
             'personaPreview' => route('personas.preview'),
+            'customPersona'        => route('custom-personas.store'),
+            'customPersonaOptions' => route('custom-personas.options'),
         ],
         'help' => trans('setup_help'),
+        // Persona buatan user: teks form + nilai yang dikirim ke server (selalu Bahasa Indonesia)
+        'cp'              => trans('custom_persona'),
+        'educationValues' => trans('custom_persona.education_options', [], 'id'),
+        'languageValues'  => trans('custom_persona.language_options', [], 'id'),
+        'occupationValues' => trans('custom_persona.occupation_options', [], 'id'),
+        'householdValues'  => trans('custom_persona.household_options', [], 'id'),
+        'ageRanges'       => [[18, 25], [26, 35], [36, 45], [46, 55], [56, 65], [66, 75]],
     ];
 @endphp
 
@@ -572,7 +615,8 @@
          Muncul saat pesan pertama dikirim. Pesan ditahan sampai form disimpan. --}}
     <div x-show="showSetup" x-cloak x-transition.opacity
          class="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/50"
-         @click.self="showSetup = false">
+         @click.self="creating || (showSetup = false)">
+        <div class="flex items-start justify-center gap-4 w-full">
         <div class="pop w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl p-6" @click.stop>
             <h3 class="text-lg font-display font-bold pa-text">{{ __('chat.setup_title') }}</h3>
             <p class="text-sm pa-muted mt-1 mb-5">{{ __('chat.setup_desc') }}</p>
@@ -624,6 +668,20 @@
                    @keydown.enter.prevent="submitSetup()">
 
             <label class="block text-sm font-medium pa-text mb-1.5">{{ __('chat.setup_persona_label') }}</label>
+
+            {{-- Pilih persona yang ada ATAU buat persona baru dari demografi --}}
+            <div class="grid grid-cols-2 gap-2 mb-3">
+                <template x-for="m in [{c:'existing', n: cp.mode_existing}, {c:'create', n: cp.mode_create}]" :key="m.c">
+                    <button type="button" @click="setPersonaMode(m.c)" :disabled="creating"
+                            class="py-2 px-2 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-60"
+                            :style="setup.persona_mode === m.c
+                                ? 'background: var(--accent); color: var(--page-bg); border-color: var(--accent)'
+                                : 'background: var(--surface); color: var(--text-main); border-color: var(--border)'"
+                            x-text="m.n"></button>
+                </template>
+            </div>
+
+            <div x-show="setup.persona_mode === 'existing'">
             {{-- Dropdown kustom: kursor di atas nama persona menampilkan deskripsi & identitasnya --}}
             <div class="relative mb-1" @click.outside="personaOpen = false; hoverPersonaId = null"
                  @keydown.escape.stop="personaOpen = false; hoverPersonaId = null">
@@ -653,6 +711,145 @@
             </p>
             <p x-show="!availablePersonas.length" class="text-xs text-red-500 mb-3">{{ __('chat.setup_no_persona') }}</p>
             <div class="mb-4"></div>
+            </div>
+
+            {{-- ===== Form persona baru (demografi wajib semua) ===== --}}
+            <div x-show="setup.persona_mode === 'create'" x-cloak class="mb-4">
+                <p class="text-xs pa-muted mb-3 leading-relaxed" x-text="cp.intro"></p>
+
+                <p x-show="setup.project_mode !== 'existing'" class="text-xs text-red-500 mb-3" x-text="cp.need_project"></p>
+                <p x-show="setup.project_mode === 'existing' && setupProject && setupProject.ready < 1" x-cloak
+                   class="text-xs text-red-500 mb-3" x-text="cp.need_knowledge"></p>
+                <p x-show="setup.project_mode === 'existing' && setupProject && setupProject.ready >= 1" x-cloak
+                   class="text-xs pa-muted mb-1" x-text="cp.knowledge_info.replace(':n', setupProject ? setupProject.ready : 0)"></p>
+                <p x-show="setup.project_mode === 'existing' && setupProject && setupProject.ready === 1" x-cloak
+                   class="text-xs pa-muted mb-3" x-text="cp.knowledge_few"></p>
+                <p x-show="!cpOptions && !cpOptionsLoading" x-cloak class="text-xs text-red-500 mb-3" x-text="cp.options_failed"></p>
+
+                <fieldset :disabled="creating" class="space-y-3 border-0 p-0 m-0 min-w-0" :class="creating && 'opacity-60'">
+                    <div class="sec-title">{{ __('custom_persona.sec_demo') }}</div>
+
+                    <div>
+                        <label class="cp-label" x-text="cp.age_label"></label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="(r, i) in ageRanges" :key="i">
+                                <button type="button" class="cp-chip" :class="newPersona.age_idx === i && 'is-on'"
+                                        @click="newPersona.age_idx = i" x-text="r[0] + '–' + r[1]"></button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="cp-label" x-text="cp.gender"></label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="g in [{c:'male', n: cp.male}, {c:'female', n: cp.female}]" :key="g.c">
+                                <button type="button" class="cp-chip" :class="newPersona.gender === g.c && 'is-on'"
+                                        @click="newPersona.gender = g.c" x-text="g.n"></button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="cp-label" x-text="cp.residence"></label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="r in [{c:'urban', n: cp.urban}, {c:'rural', n: cp.rural}, {c:'suburban', n: cp.suburban}, {c:'other', n: cp.other}]" :key="r.c">
+                                <button type="button" class="cp-chip" :class="newPersona.residence === r.c && 'is-on'"
+                                        @click="newPersona.residence = r.c" x-text="r.n"></button>
+                            </template>
+                        </div>
+                        <input x-show="newPersona.residence === 'other'" x-cloak type="text" maxlength="80" x-model="newPersona.residence_other"
+                               class="rename-input mt-2" :placeholder="cp.residence_other_ph">
+                    </div>
+
+                    <div>
+                        <label class="cp-label" x-text="cp.education"></label>
+                        <select x-model="newPersona.education" class="persona-select w-full">
+                            <option value="" x-text="cp.select_ph"></option>
+                            <template x-for="(v, i) in educationValues" :key="v">
+                                <option :value="v" x-text="cp.education_options[i]"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="cp-label" x-text="cp.occupation"></label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="(v, i) in occupationValues" :key="v">
+                                <button type="button" class="cp-chip" :class="newPersona.occupation === v && 'is-on'"
+                                        @click="newPersona.occupation = v" x-text="cp.occupation_options[i]"></button>
+                            </template>
+                            <button type="button" class="cp-chip" :class="newPersona.occupation === '__other' && 'is-on'"
+                                    @click="newPersona.occupation = '__other'" x-text="cp.other"></button>
+                        </div>
+                        <input x-show="newPersona.occupation === '__other'" x-cloak type="text" maxlength="100" x-model="newPersona.occupation_other"
+                               class="rename-input mt-2" :placeholder="cp.occupation_other_ph">
+                    </div>
+
+                    <div>
+                        <label class="cp-label" x-text="cp.household"></label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="(v, i) in householdValues" :key="v">
+                                <button type="button" class="cp-chip" :class="newPersona.household === v && 'is-on'"
+                                        @click="newPersona.household = v" x-text="cp.household_options[i]"></button>
+                            </template>
+                            <button type="button" class="cp-chip" :class="newPersona.household === '__other' && 'is-on'"
+                                    @click="newPersona.household = '__other'" x-text="cp.other"></button>
+                        </div>
+                        <input x-show="newPersona.household === '__other'" x-cloak type="text" maxlength="120" x-model="newPersona.household_other"
+                               class="rename-input mt-2" :placeholder="cp.household_other_ph">
+                    </div>
+
+                    <div>
+                        <label class="cp-label" x-text="cp.languages"></label>
+                        <div class="flex flex-wrap gap-1.5 mb-2">
+                            <template x-for="(v, i) in languageValues" :key="v">
+                                <button type="button" class="cp-chip" :class="newPersona.languages.includes(v) && 'is-on'"
+                                        @click="toggleLanguage(v)" x-text="cp.language_options[i]"></button>
+                            </template>
+                        </div>
+                        <input type="text" maxlength="120" x-model="newPersona.language_other" class="rename-input" :placeholder="cp.language_other_ph">
+                    </div>
+
+                    <div class="sec-title pt-1">{{ __('custom_persona.sec_style') }}</div>
+
+                    <template x-for="g in [{k:'tone', n: cp.tone}, {k:'formality', n: cp.formality}, {k:'verbosity', n: cp.verbosity}]" :key="g.k">
+                        <div>
+                            <label class="cp-label" x-text="g.n"></label>
+                            <select x-model="newPersona[g.k]" class="persona-select w-full">
+                                <option value="" x-text="cp.select_ph"></option>
+                                <template x-for="o in ((cpOptions && cpOptions[g.k]) || [])" :key="o.code">
+                                    <option :value="o.code" x-text="o[uiLanguage] || o.id"></option>
+                                </template>
+                            </select>
+                        </div>
+                    </template>
+
+                    <div>
+                        <label class="cp-label">
+                            <span x-text="cp.personality"></span>
+                            <span class="font-normal pa-muted" x-text="' · ' + cp.personality_hint.replace(':max', cpMaxPersonality)"></span>
+                        </label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="o in ((cpOptions && cpOptions.personality) || [])" :key="o.code">
+                                <button type="button" class="cp-chip" :class="newPersona.personality.includes(o.code) && 'is-on'"
+                                        :disabled="!newPersona.personality.includes(o.code) && newPersona.personality.length >= cpMaxPersonality"
+                                        @click="togglePersonality(o.code)" x-text="o[uiLanguage] || o.id"></button>
+                            </template>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div x-show="creating" x-cloak class="mt-3 rounded-xl p-3 border pa-border" style="background: var(--hover)" role="status" aria-live="polite">
+                    <div class="flex items-center gap-2.5">
+                        <span class="cp-spinner"></span>
+                        <p class="text-xs font-semibold pa-text" x-text="cp.steps[creatingStep]"></p>
+                    </div>
+                    <div class="cp-bar mt-2.5"></div>
+                    <p class="text-[11px] pa-muted mt-2" x-text="cp.elapsed.replace(':s', creatingSecs)"></p>
+                    <p class="text-[11px] pa-muted mt-1 leading-relaxed" x-text="cp.creating"></p>
+                </div>
+                <p x-show="createError" x-cloak class="text-xs text-red-500 mt-3 leading-relaxed" x-text="createError"></p>
+            </div>
 
             <label class="block text-sm font-medium pa-text mb-1.5">{{ __('chat.setup_topology_label') }}</label>
             <p class="text-xs pa-muted mb-2 leading-relaxed" x-text="help.topology.intro"></p>
@@ -705,14 +902,70 @@
             <p class="text-xs pa-muted mb-6">{{ $L('Persona akan menjawab dalam bahasa ini, apa pun bahasa pertanyaan Anda. Tidak bisa diubah setelah session dibuat.', 'The persona answers in this language whatever language you ask in. It cannot be changed after the session is created.') }}</p>
 
             <div class="flex justify-end gap-2">
-                <button type="button" @click="showSetup = false"
-                        class="px-4 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)]">{{ __('chat.cancel') }}</button>
+                <button type="button" @click="showSetup = false" :disabled="creating"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)] disabled:opacity-40 disabled:cursor-not-allowed">{{ __('chat.cancel') }}</button>
                 <button type="button" @click="submitSetup()"
                         :disabled="!canSubmitSetup"
                         class="px-4 py-2 rounded-xl text-sm font-semibold bg-navy-700 hover:bg-navy-800 text-white disabled:opacity-40 disabled:cursor-not-allowed">
-                    {{ $L('Mulai Chat', 'Start Chat') }}
+                    <span class="inline-flex items-center gap-2">
+                        <span x-show="creating" x-cloak class="cp-spinner on-dark"></span>
+                        <span x-text="creating ? cp.creating_short : (setup.persona_mode === 'create' ? cp.start_create : '{{ $L('Mulai Chat', 'Start Chat') }}')"></span>
+                    </span>
                 </button>
             </div>
+        </div>
+
+        {{-- Pratinjau persona: ikut berubah otomatis mengikuti isian demografi (hanya mode "buat", layar lebar) --}}
+        <aside :class="setup.persona_mode === 'create' ? 'hidden lg:block' : 'hidden'"
+               class="pop w-72 shrink-0 self-start max-h-[92vh] overflow-y-auto rounded-2xl p-5" @click.stop aria-live="polite">
+            <p class="sec-title" x-text="cp.pv_title"></p>
+
+            <div class="flex items-center gap-3">
+                <div class="w-14 h-14 shrink-0 rounded-full flex items-center justify-center text-3xl font-bold border"
+                     :class="creating && 'cp-pulse'"
+                     :style="newPersona.gender === 'female' ? 'background:#fce7f3;color:#be185d;border-color:#f9a8d4'
+                           : newPersona.gender === 'male' ? 'background:#dbeafe;color:#1d4ed8;border-color:#93c5fd'
+                           : 'background:var(--hover);color:var(--text-muted);border-color:var(--border)'"
+                     x-text="newPersona.gender === 'female' ? '♀' : (newPersona.gender === 'male' ? '♂' : '?')"></div>
+                <div class="min-w-0">
+                    <p class="text-sm font-bold pa-text truncate" x-text="cp.pv_name"></p>
+                    <p class="text-xs pa-muted" x-text="pvAge ? (pvAge + ' ' + cp.years) : cp.pv_empty"></p>
+                </div>
+            </div>
+
+            <div class="mt-3">
+                <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--hover)">
+                    <div class="h-full rounded-full transition-all duration-300" style="background: var(--accent)" :style="'width:' + pvPercent + '%'"></div>
+                </div>
+                <p class="text-[11px] pa-muted mt-1" x-text="pvDone + ' / ' + pvTotal + ' ' + cp.pv_progress"></p>
+            </div>
+
+            <dl class="space-y-1.5 mt-3">
+                <template x-for="row in pvRows" :key="row.k">
+                    <div class="kv-row">
+                        <dt x-text="row.label"></dt>
+                        <dd :class="!row.value && 'pa-muted'" x-text="row.value || '—'"></dd>
+                    </div>
+                </template>
+            </dl>
+
+            <p class="sec-title mt-4 mb-2" x-text="cp.pv_style"></p>
+            <dl class="space-y-1.5">
+                <template x-for="row in pvStyleRows" :key="row.k">
+                    <div class="kv-row">
+                        <dt x-text="row.label"></dt>
+                        <dd :class="!row.value && 'pa-muted'" x-text="row.value || '—'"></dd>
+                    </div>
+                </template>
+            </dl>
+            <div class="flex flex-wrap gap-1.5 mt-2" x-show="pvPersonality.length" x-cloak>
+                <template x-for="n in pvPersonality" :key="n">
+                    <span class="chip" x-text="n"></span>
+                </template>
+            </div>
+
+            <p class="text-[11px] pa-muted mt-4 leading-relaxed" x-text="cp.pv_note"></p>
+        </aside>
         </div>
     </div>
 
@@ -780,6 +1033,40 @@
             </div>
         </div>
     </div>
+
+    {{-- ═════════════ MODAL: MENINGGALKAN SESSION (Akhiri / Pause / Batal) ═════════════ --}}
+    <div x-show="leaveDlg" x-cloak x-transition.opacity
+         class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60"
+         @click.self="chooseLeave('cancel')">
+        <div class="pop w-full max-w-md rounded-2xl p-6" @click.stop role="dialog" aria-modal="true">
+            <div class="flex items-start gap-4">
+                <div class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <div class="min-w-0">
+                    <h3 class="text-base font-bold pa-text">{{ $L('Tinggalkan session ini?', 'Leave this session?') }}</h3>
+                    <p class="mt-1 text-sm pa-muted">{{ $L('Pilih apa yang terjadi pada session ini sebelum Anda pergi.', 'Choose what happens to this session before you leave.') }}</p>
+                    <ul class="mt-3 space-y-1.5 text-sm pa-muted">
+                        <li><strong class="pa-text">{{ $L('Akhiri', 'End') }}</strong> — {{ $L('wawancara sudah selesai. Waktu selesai dicatat sekarang.', 'the interview is finished. The end time is recorded now.') }}</li>
+                        <li><strong class="pa-text">Pause</strong> — {{ $L('akan dilanjutkan nanti. Waktu selesai di transkrip memakai waktu pesan terakhir.', 'you will continue later. The transcript uses the time of the last message as the end time.') }}</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="mt-6 flex flex-wrap justify-end gap-2">
+                <button type="button" @click="chooseLeave('cancel')" :disabled="leaveBusy"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)] disabled:opacity-40 disabled:cursor-not-allowed">{{ __('chat.cancel') }}</button>
+                <button type="button" @click="chooseLeave('pause')" :disabled="leaveBusy"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)] disabled:opacity-40 disabled:cursor-not-allowed">Pause</button>
+                <button type="button" @click="chooseLeave('end')" :disabled="leaveBusy"
+                        class="px-4 py-2 rounded-xl text-sm font-semibold bg-navy-700 hover:bg-navy-800 text-white disabled:opacity-40 disabled:cursor-not-allowed">
+                    <span class="inline-flex items-center gap-2">
+                        <span x-show="leaveBusy" x-cloak class="cp-spinner on-dark"></span>
+                        {{ $L('Akhiri', 'End') }}
+                    </span>
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -790,12 +1077,14 @@
         errorReply:      'Sorry, the persona agent could not answer.',
         deleteConfirm:   'Delete this session? This action cannot be undone.',
         deleteFailed:    'Failed to delete session.',
+        endFailed:       'Failed to end the session. Try again, or choose Pause.',
     } : {
         newChatTitle:    'Chat Baru',
         personaFallback: 'Persona',
         errorReply:      'Maaf, persona agent belum bisa menjawab.',
         deleteConfirm:   'Hapus session ini? Tindakan ini tidak dapat dibatalkan.',
         deleteFailed:    'Gagal menghapus session.',
+        endFailed:       'Gagal mengakhiri session. Coba lagi, atau pilih Pause.',
     };
     /* Render teks jawaban: paragraf, list bernomor/bullet (hanging indent), bold, italic, code.
        Baris lanjutan di bawah item list otomatis menjadi bagian item tersebut. */
@@ -863,12 +1152,26 @@
             sidebarOpen: false, menuOpen: false, userOpen: false, morePopup: false,
             rowMenu: null, renamingId: null, renameValue: '',
 
+            // Pop-up saat meninggalkan session (Akhiri / Pause / Batal)
+            leaveDlg: false, leaveHref: null, leaveForm: null, leaveBusy: false,
+
             // Pop-up pengaturan session
             showSetup: false, pendingText: '', confirmNoProject: false,
             setup: {
                 title: '', persona_id: null, topology: 't1', language: 'id',
                 project_mode: 'none', project_id: null,
                 new_project_name: '', new_project_description: '',
+                persona_mode: 'existing',
+            },
+
+            // Persona buatan user (form demografi di pop-up)
+            creating: false, createError: '', cpOptions: null, cpOptionsLoading: false,
+            creatingSecs: 0, creatingTimer: null,
+            newPersona: {
+                age_idx: null, gender: '', residence: '', residence_other: '', education: '',
+                occupation: '', occupation_other: '', household: '', household_other: '',
+                languages: [], language_other: '',
+                tone: '', formality: '', verbosity: '', personality: [],
             },
 
             // Bantuan di pop-up: dropdown persona + kartu detail, penjelasan topologi
@@ -886,6 +1189,10 @@
                 const cur = this.sessions.find(s => s.id === this.currentId);
                 if (cur && cur.project_id) this.expanded[cur.project_id] = true;
                 this.$nextTick(() => { this.scrollDown(false); this.$refs.input?.focus(); });
+
+                // Cegat perpindahan halaman di dalam aplikasi (tahap capture: jalan sebelum handler lain)
+                window.addEventListener('click', e => this.interceptLeave(e), true);
+                window.addEventListener('submit', e => this.interceptLogout(e), true);
             },
 
             /* ===== Sidebar: grup Project -> Session ===== */
@@ -960,6 +1267,8 @@
             },
 
             closeAll() {
+                if (this.creating) return;
+                if (this.leaveDlg) { this.chooseLeave('cancel'); return; }
                 if (this.confirmNoProject) { this.confirmNoProject = false; return; }
                 if (this.personaOpen) { this.personaOpen = false; this.hoverPersonaId = null; return; }
                 this.menuOpen = false; this.userOpen = false; this.morePopup = false;
@@ -1011,7 +1320,9 @@
                     project_mode: pre ? 'existing' : 'none',
                     project_id: pre ? pre.id : null,
                     new_project_name: '', new_project_description: '',
+                    persona_mode: 'existing',
                 };
+                this.createError = '';
                 this.syncPersona();
                 this.personaOpen = false; this.hoverPersonaId = null; this.topoHover = null;
                 this.loadPreviews();
@@ -1090,7 +1401,7 @@
                     });
                     if (res.ok) {
                         const j = await res.json();
-                        this.previews = j.personas || {};
+                        this.previews = { ...this.previews, ...(j.personas || {}) };   // gabung: preview persona baru tidak hilang
                         this.previewsPending = !!j.pending;
                         this.previewsLoaded = !j.pending;     // masih diterjemahkan -> coba lagi saat pop-up dibuka berikutnya
                     }
@@ -1106,8 +1417,156 @@
                 }
             },
 
+            /* ===== Persona buatan user ===== */
+            get setupProject() { return this.projects.find(x => x.id === this.setup.project_id) || null; },
+            get cpMaxPersonality() { return (this.cpOptions && this.cpOptions.max_personality) || 4; },
+            get cpLanguages() {
+                const extra = String(this.newPersona.language_other || '').split(/[,;\n]/).map(s => s.trim().slice(0, 60)).filter(Boolean);
+                return [...new Set([...this.newPersona.languages, ...extra])];
+            },
+            /* Cermin aturan server: semua demografi wajib. */
+            get cpOccupation() { const n = this.newPersona; return n.occupation === '__other' ? n.occupation_other.trim() : n.occupation; },
+            get cpHousehold() { const n = this.newPersona; return n.household === '__other' ? n.household_other.trim() : n.household; },
+            get cpResidenceText() {
+                const n = this.newPersona;
+                if (n.residence === 'other') return n.residence_other.trim();
+                return { urban: this.cp.urban, rural: this.cp.rural, suburban: this.cp.suburban }[n.residence] || '';
+            },
+            get cpAge() { const i = this.newPersona.age_idx; return i === null ? null : this.ageRanges[i]; },
+
+            /* ----- Pratinjau persona (panel kanan) ----- */
+            get pvAge() { const a = this.cpAge; return a ? a[0] + '–' + a[1] : ''; },
+            optLabel(group, code) {
+                const o = ((this.cpOptions && this.cpOptions[group]) || []).find(x => x.code === code);
+                return o ? (o[this.uiLanguage] || o.id) : '';
+            },
+            get pvRows() {
+                const n = this.newPersona;
+                const idx = (list, v, labels) => { const i = list.indexOf(v); return i >= 0 ? labels[i] : ''; };
+                const occ = n.occupation === '__other' ? n.occupation_other.trim() : idx(this.occupationValues, n.occupation, this.cp.occupation_options);
+                const hh = n.household === '__other' ? n.household_other.trim() : idx(this.householdValues, n.household, this.cp.household_options);
+                const langs = this.cpLanguages.map(v => { const i = this.languageValues.indexOf(v); return i >= 0 ? this.cp.language_options[i] : v; });
+                const edu = idx(this.educationValues, n.education, this.cp.education_options);
+                return [
+                    { k: 'age', label: this.cp.age_label, value: this.pvAge ? this.pvAge + ' ' + this.cp.years : '' },
+                    { k: 'gender', label: this.cp.gender, value: n.gender ? this.cp[n.gender] : '' },
+                    { k: 'res', label: this.cp.residence, value: this.cpResidenceText },
+                    { k: 'edu', label: this.cp.education, value: edu },
+                    { k: 'occ', label: this.cp.occupation, value: occ },
+                    { k: 'hh', label: this.cp.household, value: hh },
+                    { k: 'lang', label: this.cp.languages, value: langs.join(', ') },
+                ];
+            },
+            get pvStyleRows() {
+                const n = this.newPersona;
+                return [
+                    { k: 'tone', label: this.cp.tone, value: this.optLabel('tone', n.tone) },
+                    { k: 'form', label: this.cp.formality, value: this.optLabel('formality', n.formality) },
+                    { k: 'verb', label: this.cp.verbosity, value: this.optLabel('verbosity', n.verbosity) },
+                ];
+            },
+            get pvPersonality() { return this.newPersona.personality.map(c => this.optLabel('personality', c)).filter(Boolean); },
+            get pvTotal() { return 11; },
+            get pvDone() {
+                const n = this.newPersona;
+                return [!!this.cpAge, !!n.gender, !!this.cpResidenceText, !!n.education, !!this.cpOccupation, !!this.cpHousehold,
+                        this.cpLanguages.length > 0, !!n.tone, !!n.formality, !!n.verbosity, n.personality.length > 0].filter(Boolean).length;
+            },
+            get pvPercent() { return Math.round(this.pvDone / this.pvTotal * 100); },
+
+            get cpValid() {
+                const n = this.newPersona;
+                if (!this.cpOptions) return false;
+                if (!this.cpAge) return false;
+                if (!n.gender || !this.cpResidenceText || !n.education) return false;
+                if (!this.cpOccupation || !this.cpHousehold) return false;
+                const langs = this.cpLanguages;
+                if (langs.length < 1 || langs.length > 5) return false;
+                if (!n.tone || !n.formality || !n.verbosity) return false;
+                return n.personality.length >= 1 && n.personality.length <= this.cpMaxPersonality;
+            },
+            setPersonaMode(mode) {
+                if (this.creating) return;
+                this.setup.persona_mode = mode;
+                this.createError = '';
+                this.personaOpen = false; this.hoverPersonaId = null;
+                if (mode === 'create') {
+                    this.loadCpOptions();
+                    // Persona baru dibentuk dari knowledge project: otomatis pakai "project yang ada" bila tersedia
+                    if (this.setup.project_mode !== 'existing' && this.projects.length) {
+                        this.setup.project_mode = 'existing';
+                        this.ensureProject();
+                    }
+                }
+            },
+            async loadCpOptions() {
+                if (this.cpOptions || this.cpOptionsLoading) return;
+                this.cpOptionsLoading = true;
+                try {
+                    const res = await fetch(this.urls.customPersonaOptions, { headers: { 'Accept': 'application/json' } });
+                    if (res.ok) this.cpOptions = await res.json();
+                } catch (_) { /* pesan "options_failed" tampil */ }
+                finally { this.cpOptionsLoading = false; }
+            },
+            toggleLanguage(v) {
+                const a = this.newPersona.languages;
+                const i = a.indexOf(v);
+                if (i >= 0) a.splice(i, 1); else a.push(v);
+            },
+            togglePersonality(code) {
+                const a = this.newPersona.personality;
+                const i = a.indexOf(code);
+                if (i >= 0) a.splice(i, 1);
+                else if (a.length < this.cpMaxPersonality) a.push(code);
+            },
+            /* Tahap yang ditampilkan saat menunggu: perkiraan berdasarkan lama proses, bukan laporan langsung dari server. */
+            get creatingStep() {
+                const s = this.creatingSecs;
+                return s < 12 ? 0 : (s < 40 ? 1 : (s < 75 ? 2 : 3));
+            },
+            /* Buat persona (server: bukti dari knowledge + 2 panggilan LLM) lalu langsung lanjut memulai chat */
+            async createPersonaAndStart() {
+                if (!this.canSubmitSetup || this.creating) return;
+                this.creating = true; this.createError = '';
+                this.creatingSecs = 0;
+                clearInterval(this.creatingTimer);
+                this.creatingTimer = setInterval(() => { this.creatingSecs++; }, 1000);
+                const n = this.newPersona;
+                try {
+                    const data = await this.api(this.urls.customPersona, 'POST', {
+                        project_id: this.setup.project_id,
+                        demographics: {
+                            age_min: this.cpAge[0], age_max: this.cpAge[1],
+                            gender: n.gender, residence: n.residence,
+                            residence_other: n.residence === 'other' ? n.residence_other.trim() : null,
+                            education: n.education,
+                            occupation: this.cpOccupation, household: this.cpHousehold,
+                            languages: this.cpLanguages,
+                        },
+                        style: { tone: n.tone, formality: n.formality, verbosity: n.verbosity, personality: [...n.personality] },
+                    });
+                    const p = data.persona;
+                    this.personas.push({ id: p.id, name: p.name, domain: p.domain || null });
+                    this.previews[p.id] = p.preview;
+                    this.setup.persona_mode = 'existing';
+                    this.setup.persona_id = p.id;
+                    clearInterval(this.creatingTimer);
+                    this.creating = false;
+                    this.confirmSetup();
+                } catch (e) {
+                    this.createError = e.message;
+                    clearInterval(this.creatingTimer);
+                    this.creating = false;
+                }
+            },
+
             get canSubmitSetup() {
                 const s = this.setup;
+                if (s.persona_mode === 'create') {
+                    if (this.creating || !s.title.trim() || s.project_mode !== 'existing' || !s.project_id) return false;
+                    const p = this.setupProject;
+                    return !!p && p.ready >= 1 && this.cpValid;
+                }
                 if (!s.title.trim() || !s.persona_id) return false;
                 if (s.project_mode === 'existing') return !!s.project_id;
                 if (s.project_mode === 'new') return !!s.new_project_name.trim();
@@ -1117,6 +1576,7 @@
             /* Tombol "Mulai Chat": tanpa project -> minta konfirmasi dulu */
             submitSetup() {
                 if (!this.canSubmitSetup) return;
+                if (this.setup.persona_mode === 'create') { this.createPersonaAndStart(); return; }
                 if (this.setup.project_mode === 'none') { this.confirmNoProject = true; return; }
                 this.confirmSetup();
             },
@@ -1136,6 +1596,7 @@
             },
 
             async deliver(text) {
+                this.ended = false;
                 this.input = '';
                 this.$nextTick(() => this.fitInput());
                 this.messages.push({ role: 'user', content: text });
@@ -1191,6 +1652,58 @@
                     this.loading = false;
                     this.scrollDown();
                 }
+            },
+
+            /* ===== Meninggalkan session: pop-up Akhiri / Pause / Batal =====
+               Hanya untuk perpindahan di dalam aplikasi (tautan menu, New Chat, session lain, logout).
+               Menutup tab / refresh / tombol Back tidak bisa dicegat dengan pop-up sendiri = dianggap Pause. */
+            needsLeavePrompt() {
+                return !!this.currentId && this.messages.length > 0 && !this.ended;
+            },
+            interceptLeave(e) {
+                if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+                if (this.leaveDlg || !this.needsLeavePrompt()) return;
+                let u;
+                try { u = new URL(a.href, window.location.href); } catch (_) { return; }
+                if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+                if (u.pathname.includes('/export')) return;                                   // unduh PDF: tetap di halaman
+                if (u.pathname === window.location.pathname && u.search === window.location.search) return;
+                e.preventDefault(); e.stopPropagation();
+                this.askLeave(u.href, null);
+            },
+            interceptLogout(e) {
+                const f = e.target;
+                if (!f || f.tagName !== 'FORM' || e.defaultPrevented || this.leaveDlg || !this.needsLeavePrompt()) return;
+                let p;
+                try { p = new URL(f.action, window.location.href).pathname; } catch (_) { return; }
+                if (!/\/logout\/?$/.test(p)) return;
+                e.preventDefault();
+                this.askLeave(null, f);
+            },
+            askLeave(href, form) {
+                this.menuOpen = false; this.userOpen = false; this.morePopup = false; this.rowMenu = null; this.sidebarOpen = false;
+                this.leaveHref = href; this.leaveForm = form; this.leaveDlg = true;
+            },
+            async chooseLeave(action) {
+                if (this.leaveBusy) return;
+                if (action === 'cancel') { this.leaveDlg = false; this.leaveHref = null; this.leaveForm = null; return; }
+                if (action === 'end') {
+                    this.leaveBusy = true;
+                    try {
+                        await this.api(this.url(this.urls.end, this.currentId), 'POST');
+                        this.ended = true;
+                    } catch (e) {
+                        this.leaveBusy = false;
+                        paToast(window.__chatI18n.endFailed, 'error');
+                        return;                      // dialog tetap terbuka: pengguna bisa coba lagi atau pilih Pause
+                    }
+                    this.leaveBusy = false;
+                }
+                const href = this.leaveHref, form = this.leaveForm;
+                this.leaveDlg = false; this.leaveHref = null; this.leaveForm = null;
+                if (form) form.submit(); else if (href) window.location.href = href;
             },
 
             /* ===== Menu session ===== */

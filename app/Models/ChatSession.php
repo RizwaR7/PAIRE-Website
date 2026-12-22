@@ -25,11 +25,13 @@ class ChatSession extends Model
         'is_pinned',
         'user_story_count',
         'user_story_extracted_at',
+        'ended_at',
     ];
 
     protected $casts = [
         'is_pinned' => 'boolean',
         'user_story_extracted_at' => 'datetime',
+        'ended_at' => 'datetime',
     ];
 
     // ─────────────────────────────────────────────

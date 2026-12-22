@@ -16,6 +16,7 @@
     else                          $deleteNote = '';
 @endphp
 
+<style>@keyframes pa-spin { to { transform: rotate(360deg); } }</style>
 <div x-data="projectShow()" class="max-w-4xl mx-auto">
 
     <a href="{{ route('projects.index') }}" class="inline-flex items-center gap-1.5 text-sm pa-muted hover:text-[var(--text-main)] mb-4 transition">
@@ -69,17 +70,57 @@
            :class="mode === 'project' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-navy-100 text-navy-800 dark:bg-navy-800 dark:text-navy-200'"
            x-text="mode === 'project' ? K.mode_project : K.mode_global"></p>
 
-        {{-- Form unggah --}}
+        {{-- Form unggah (banyak berkas sekaligus) --}}
         <form @submit.prevent="upload()" class="mt-4 grid gap-3 sm:grid-cols-2">
             <div class="sm:col-span-2">
                 <label class="block text-sm font-medium pa-text mb-1.5">{{ __('domains.k_file', ['mb' => $maxMb]) }}</label>
-                <input type="file" x-ref="file" accept=".pdf,.docx,.txt,.md" @change="onFile($event)"
-                       class="block w-full text-sm pa-text file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-navy-700 file:text-white file:text-sm file:font-semibold hover:file:bg-navy-800 file:cursor-pointer">
+                <div @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop($event)"
+                     class="rounded-xl border-2 border-dashed p-5 text-center transition"
+                     :class="dragging ? 'border-navy-500 bg-[var(--hover)]' : 'pa-border'">
+                    <p class="text-sm pa-text" x-text="M.drop"></p>
+                    <p class="text-xs pa-muted mt-1" x-text="M.hint.replace(':n', PS.max_batch).replace(':mb', PS.max_mb)"></p>
+                    <button type="button" @click="$refs.file.click()" :disabled="uploading"
+                            class="mt-3 px-4 py-2 rounded-lg bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold disabled:opacity-50 transition"
+                            x-text="M.choose"></button>
+                    <input type="file" x-ref="file" multiple accept=".pdf,.docx,.txt,.md" class="hidden" @change="onFile($event)">
+                </div>
             </div>
+
+            {{-- Daftar berkas yang akan diunggah --}}
+            <div class="sm:col-span-2" x-show="files.length" x-cloak>
+                <template x-for="f in files" :key="f.id">
+                    <div class="flex items-center justify-between gap-3 py-2 border-b pa-border last:border-0">
+                        <div class="min-w-0">
+                            <p class="text-sm pa-text truncate" x-text="f.name"></p>
+                            <p class="text-[11px] pa-muted" x-text="sizeLabel(f.size)"></p>
+                            <p x-show="f.state === 'failed' && f.error" x-cloak class="text-[11px] text-red-500 break-words" x-text="f.error"></p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span x-show="f.state === 'uploading'" x-cloak class="inline-block w-3.5 h-3.5 rounded-full border-2 border-[var(--border)]" style="border-top-color: var(--accent); animation: pa-spin .8s linear infinite"></span>
+                            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full"
+                                  :class="{
+                                      'bg-navy-100 text-navy-800 dark:bg-navy-800 dark:text-navy-200': f.state === 'queued',
+                                      'bg-amber-500/15 text-amber-600 dark:text-amber-400': f.state === 'uploading',
+                                      'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400': f.state === 'done',
+                                      'bg-red-500/15 text-red-600 dark:text-red-400': f.state === 'failed',
+                                  }"
+                                  x-text="M['st_' + f.state]"></span>
+                            <button type="button" x-show="f.state === 'failed' && !f.invalid && !uploading" x-cloak @click="retryFile(f)"
+                                    class="text-[11px] font-semibold px-2 py-0.5 rounded-lg border pa-border pa-text hover:bg-[var(--hover)]" x-text="M.retry"></button>
+                            <button type="button" x-show="f.state !== 'uploading'" @click="removeFile(f)" :title="M.remove"
+                                    class="p-1 rounded-lg pa-muted hover:text-red-500 hover:bg-red-500/10 transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
             <div class="sm:col-span-2">
                 <label class="block text-sm font-medium pa-text mb-1.5">{{ __('domains.k_title_field') }}</label>
-                <input type="text" maxlength="255" x-model="title"
-                       class="w-full px-4 py-2.5 rounded-xl border pa-border pa-bg pa-text text-sm focus:ring-2 focus:ring-navy-500 focus:outline-none">
+                <input type="text" maxlength="255" x-model="title" :disabled="queuedCount > 1"
+                       class="w-full px-4 py-2.5 rounded-xl border pa-border pa-bg pa-text text-sm focus:ring-2 focus:ring-navy-500 focus:outline-none disabled:opacity-50">
+                <p x-show="queuedCount > 1" x-cloak class="text-xs pa-muted mt-1" x-text="M.title_note"></p>
             </div>
             <div class="sm:col-span-2">
                 <label class="inline-flex items-start gap-2 cursor-pointer">
@@ -90,10 +131,13 @@
                     </span>
                 </label>
             </div>
-            <div class="sm:col-span-2 flex items-center gap-3">
+            <div class="sm:col-span-2 flex flex-wrap items-center gap-3">
                 <button type="submit" :disabled="uploading"
                         class="px-5 py-2 rounded-xl text-sm font-semibold bg-navy-700 hover:bg-navy-800 text-white disabled:opacity-50 transition"
-                        x-text="uploading ? K.uploading : K.upload"></button>
+                        x-text="uploading ? M.uploading_n.replace(':done', batchDone).replace(':total', batchTotal)
+                                : (queuedCount > 1 ? M.upload_n.replace(':n', queuedCount) : K.upload)"></button>
+                <button type="button" x-show="files.length && !uploading" x-cloak @click="files = []"
+                        class="px-3 py-2 rounded-xl text-sm font-semibold border pa-border pa-text hover:bg-[var(--hover)] transition" x-text="M.clear"></button>
                 <p x-show="error" x-cloak class="text-sm text-red-500" x-text="error"></p>
             </div>
         </form>
@@ -169,10 +213,12 @@
     'delete_doc_url' => route('projects.knowledge.destroy', [$project->id, '__ID__']),
     'max_bytes'      => (int) config('domains.user_upload_max_kb', 10240) * 1024,
     'max_mb'         => $maxMb,
+    'max_batch'      => 30,
     'extensions'     => config('domains.upload_extensions'),
     'initial_docs'   => $documents,
     'initial_mode'   => $mode,
     'domain_label'   => $domainLabel ?: '',
+    'm' => trans('knowledge_multi'),
     'k' => [
         'mode_project'  => __('domains.k_mode_project'),
         'mode_global'   => __('domains.k_mode_global', ['domain' => $domainLabel ?: __('domains.labels.other')]),
@@ -197,6 +243,7 @@
 <script>
     const PS = JSON.parse(document.getElementById('project-show-i18n').textContent);
     const K = PS.k;
+    const M = PS.m;
 
     function projectShow() {
         const csrf = () => document.querySelector('meta[name=csrf-token]').content;
@@ -206,7 +253,7 @@
             mode: PS.initial_mode,
             title: '',
             share: true,
-            file: null,
+            files: [], dragging: false, seq: 0, batchDone: 0, batchTotal: 0,
             uploading: false,
             error: '',
             timer: null,
@@ -234,50 +281,89 @@
                 this.schedulePolling();
             },
 
-            onFile(e) {
-                this.file = e.target.files[0] || null;
-                this.error = '';
+            get queuedCount() { return this.files.filter(f => f.state === 'queued').length; },
+
+            sizeLabel(bytes) {
+                return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
             },
 
+            /* Masukkan berkas ke daftar; yang tidak lolos pemeriksaan ditandai gagal dengan alasannya. */
+            addFiles(list) {
+                this.error = '';
+                for (const file of Array.from(list || [])) {
+                    if (this.files.some(f => f.name === file.name && f.size === file.size && f.state !== 'done')) continue;
+                    if (this.files.filter(f => f.state === 'queued').length >= PS.max_batch) {
+                        this.error = M.too_many.replace(':n', PS.max_batch);
+                        break;
+                    }
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    let err = '';
+                    if (!PS.extensions.includes(ext) && ext !== 'markdown') err = K.bad_type;
+                    else if (file.size > PS.max_bytes) err = K.too_large;
+                    else if (file.size === 0) err = M.empty;
+                    this.files.push({
+                        id: ++this.seq, file, name: file.name, size: file.size,
+                        state: err ? 'failed' : 'queued', error: err, invalid: !!err,
+                    });
+                }
+            },
+            onFile(e) { this.addFiles(e.target.files); e.target.value = ''; },
+            onDrop(e) { this.dragging = false; if (!this.uploading) this.addFiles(e.dataTransfer.files); },
+            removeFile(f) { if (f.state !== 'uploading') this.files = this.files.filter(x => x.id !== f.id); },
+            retryFile(f) { f.state = 'queued'; f.error = ''; },
+
+            /* Unggah satu per satu; satu berkas gagal tidak menghentikan yang lain. */
             async upload() {
                 if (this.uploading) return;
                 this.error = '';
 
-                if (!this.file) { this.error = K.choose_file; return; }
-                const ext = (this.file.name.split('.').pop() || '').toLowerCase();
-                if (!PS.extensions.includes(ext) && ext !== 'markdown') { this.error = K.bad_type; return; }
-                if (this.file.size > PS.max_bytes) { this.error = K.too_large; return; }
+                const queue = this.files.filter(f => f.state === 'queued');
+                if (!queue.length) { this.error = K.choose_file; return; }
 
-                const body = new FormData();
-                body.append('file', this.file);
-                if (this.title.trim()) body.append('title', this.title.trim());
-                body.append('is_shared', this.share ? '1' : '0');
-
+                const useTitle = queue.length === 1 && this.title.trim() ? this.title.trim() : '';
                 this.uploading = true;
-                try {
-                    const res = await fetch(PS.knowledge_url, {
-                        method: 'POST',
-                        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() },
-                        body,
-                    });
-                    const d = await res.json().catch(() => ({}));
-                    if (!res.ok) {
-                        const first = d.errors ? Object.values(d.errors)[0][0] : null;
-                        throw new Error(first || d.message || K.upload_failed);
-                    }
+                this.batchDone = 0; this.batchTotal = queue.length;
+                let ok = 0, fail = 0, lastMsg = '';
 
-                    this.docs = d.documents;
-                    this.mode = d.mode;
-                    this.title = '';
-                    this.file = null;
-                    this.$refs.file.value = '';
-                    paToast(d.message || '', 'success');
-                    this.schedulePolling();
-                } catch (e) {
-                    this.error = e.message || K.upload_failed;
-                } finally {
-                    this.uploading = false;
+                for (const f of queue) {
+                    f.state = 'uploading';
+                    const body = new FormData();
+                    body.append('file', f.file);
+                    if (useTitle) body.append('title', useTitle);
+                    body.append('is_shared', this.share ? '1' : '0');
+
+                    try {
+                        const res = await fetch(PS.knowledge_url, {
+                            method: 'POST',
+                            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() },
+                            body,
+                        });
+                        const d = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                            const first = d.errors ? Object.values(d.errors)[0][0] : null;
+                            throw new Error(first || d.message || K.upload_failed);
+                        }
+                        this.docs = d.documents;
+                        this.mode = d.mode;
+                        lastMsg = d.message || '';
+                        f.state = 'done';
+                        ok++;
+                    } catch (e) {
+                        f.state = 'failed';
+                        f.error = e.message || K.upload_failed;
+                        fail++;
+                    }
+                    this.batchDone++;
                 }
+
+                this.uploading = false;
+                if (ok) {
+                    this.title = '';
+                    this.schedulePolling();
+                    setTimeout(() => { this.files = this.files.filter(f => f.state !== 'done'); }, 4000);
+                }
+                if (ok && !fail) paToast(ok === 1 && lastMsg ? lastMsg : M.done_n.replace(':n', ok), 'success');
+                else if (ok && fail) paToast(M.partial.replace(':ok', ok).replace(':fail', fail), 'error');
             },
 
             async removeDoc(doc) {
