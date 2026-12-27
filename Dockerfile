@@ -27,7 +27,7 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 # ---- FastAPI (repo LLM-AI-Agent) -> /agent ----
 # Jika repo private, isi AGENT_REPO_URL di Render dengan URL berisi token.
 ARG AGENT_REPO_URL=https://github.com/RizwaR7/LLM-AI-Agent.git
-RUN git clone --depth 1 "$AGENT_REPO_URL" /agent
+RUN git clone --depth 1 "$AGENT_REPO_URL" /agent && rm -rf /agent/.git
 RUN uv venv --python 3.14 /opt/venv \
     && uv pip install --python /opt/venv/bin/python -r /agent/requirements.txt reportlab
 
